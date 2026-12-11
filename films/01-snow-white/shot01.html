@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>白雪公主 · 镜头 01 · 三滴血</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;object-fit:contain}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Every frame is a pure function of t (seconds). Stage is 1920x1080; the canvas matches the viewport.
+const Q = new URLSearchParams(location.search);
+const LOOK = Q.get("look") === "grey" ? "grey" : "paper";
+const DUR = 22, SW = 1920, SH = 1080;
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const W = innerWidth, H = innerHeight;
+cv.width = W; cv.height = H;
+const K = Math.min(W / SW, H / SH);          // stage -> pixels
+const OX = (W - SW * K) / 2, OY = (H - SH * K) / 2;
+
+// ---------- palette ----------
+const P = LOOK === "grey" ? {
+  wall: "#2A2A2A", frame: "#111111", rim: "#111111", skyTop: "#9A9A9A", skyBot: "#BDBDBD",
+  far: "#808080", tree: "#6A6A6A", near: "#D0D0D0", snow: "#E2E2E2", hand: "#050505",
+  blood: "#C00000", bloodDark: "#C00000", text: "#E9E9E9", flake: "#F2F2F2"
+} : {
+  wall: "#1B1D22", frame: "#0C0C0E", rim: "#3B424B", skyTop: "#8E9BA6", skyBot: "#C7CFD4",
+  far: "#8C99A4", tree: "#66737F", near: "#DCE1E3", snow: "#ECEFEC", hand: "#08090B",
+  blood: "#A3121C", bloodDark: "#6E0B12", text: "#E9ECE8", flake: "#F4F5F2"
+};
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const sineIO = x => 0.5 - 0.5 * Math.cos(Math.PI * x);
+const expoOut = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+const quintIO = x => x < .5 ? 16 * x ** 5 : 1 - Math.pow(-2 * x + 2, 5) / 2;
+function spring(x, zeta, f) {           // closed-form damped spring 0 -> 1, x in seconds
+  if (x <= 0) return 0;
+  const w = 2 * Math.PI * f, wd = w * Math.sqrt(1 - zeta * zeta);
+  return 1 - Math.exp(-zeta * w * x) * (Math.cos(wd * x) + (zeta * w / wd) * Math.sin(wd * x));
+}
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = (i, s) => rng(i * 7919 + s * 104729)();
+
+// Path commands -> sampled polygon (stage coords). In paper look, edges get deterministic scissor jitter.
+function poly(cmds, seed = 1, step = 10) {
+  const pts = []; let x = 0, y = 0;
+  for (const c of cmds) {
+    if (c[0] === "M" || c[0] === "L") { x = c[1]; y = c[2]; pts.push([x, y]); }
+    else if (c[0] === "Q") {
+      const [, cx, cy, ex, ey] = c, n = Math.max(2, Math.ceil(Math.hypot(ex - x, ey - y) / step));
+      for (let i = 1; i <= n; i++) { const u = i / n, a = (1 - u) ** 2, b = 2 * u * (1 - u), d = u * u; pts.push([a * x + b * cx + d * ex, a * y + b * cy + d * ey]); }
+      x = ex; y = ey;
+    }
+  }
+  // densify straight runs so the scissor edge has detail everywhere
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 14));
+    for (let k = 0; k < n; k++) out.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]);
+  }
+  if (LOOK === "paper") {
+    const r = rng(seed); let drift = 0;
+    for (const p of out) { drift = drift * 0.7 + (r() - 0.5) * 1.6; p[0] += drift; p[1] += (r() - 0.5) * 1.1; }
+  }
+  return out;
+}
+function trace(pts, begin = true) { if (begin) ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); }
+function fillPoly(pts, color) { trace(pts); ctx.fillStyle = color; ctx.fill(); }
+// paper piece: soft shadow (depth d), thickness rim toward the light, then the face
+function piece(pts, color, d = 0, rimDir = null) {
+  if (LOOK === "paper" && d > 0) {
+    ctx.save(); ctx.filter = `blur(${(d * 1.4 * K).toFixed(2)}px)`; ctx.translate(d * 0.6, d * 1.0);
+    fillPoly(pts, "rgba(0,0,0,0.32)"); ctx.restore();
+  }
+  if (LOOK === "paper" && rimDir) {
+    fillPoly(pts, P.rim); ctx.save(); ctx.translate(-rimDir[0], -rimDir[1]); fillPoly(pts, color); ctx.restore();
+  } else fillPoly(pts, color);
+}
+
+// ---------- static geometry ----------
+const OPEN = { x0: 840, x1: 1520, cy: 420, r: 340, bot: 900 };
+function openingPath(grow = 0) {
+  const { x0, x1, cy, r, bot } = OPEN, cx = (x0 + x1) / 2;
+  const cmds = [["M", x0 - grow, bot + grow], ["L", x0 - grow, cy]];
+  const n = 24;
+  for (let i = 1; i <= n; i++) { const a = Math.PI + Math.PI * i / n; cmds.push(["L", cx + (r + grow) * Math.cos(a), cy + (r + grow) * Math.sin(a)]); }
+  cmds.push(["L", x1 + grow, bot + grow]);
+  return cmds;
+}
+const G = {};
+function buildGeometry() {
+  G.open = poly(openingPath(0), 11, 12);
+  G.frameOuter = poly(openingPath(64), 12, 12);
+  G.ledge = poly([["M", 770, 896], ["L", 1590, 896], ["L", 1604, 942], ["L", 756, 942]], 13);
+  const far = [["M", 820, 900], ["L", 820, 700]];
+  for (let x = 820; x <= 1540; x += 30) far.push(["L", x, 694 - 26 * Math.sin(x * 0.006 + 0.7) - 14 * Math.sin(x * 0.017)]);
+  far.push(["L", 1540, 900]); G.far = poly(far, 14, 12);
+  G.tower = poly([["M", 1338, 690], ["L", 1338, 612], ["L", 1332, 612], ["L", 1352, 552], ["L", 1372, 612], ["L", 1366, 612], ["L", 1366, 690]], 15, 6);
+  const near = [["M", 820, 900], ["L", 820, 792]];
+  for (let x = 820; x <= 1540; x += 30) near.push(["L", x, 800 - 34 * Math.sin(x * 0.0045 + 2.1) - 8 * Math.sin(x * 0.02)]);
+  near.push(["L", 1540, 900]); G.near = poly(near, 16, 12);
+  // snow on the sill
+  const sn = [["M", 836, 902], ["L", 836, 884]];
+  for (let x = 836; x <= 1524; x += 16) sn.push(["L", x, snowY(x)]);
+  sn.push(["L", 1524, 884], ["L", 1524, 902]); G.snow = poly(sn, 17, 10);
+  G.trees = [tree(980, 742, 70, -1.62, 5, 31), tree(1450, 760, 54, -1.5, 5, 37), tree(1180, 690, 34, -1.57, 4, 41)];
+  // hand: fingertip at local (0,0), pointing +x; sleeve trails to -900
+  // bell sleeve: hugs the forearm, then hangs in a long drape out of frame
+  G.sleeve = poly([["M", -236, -34], ["Q", -330, -58, -470, -50], ["Q", -760, -30, -1150, 40], ["L", -1150, 700],
+    ["Q", -800, 640, -600, 420], ["Q", -470, 250, -380, 130], ["Q", -320, 70, -238, 40]], 23, 10);
+  G.hand = poly([
+    ["M", -300, -36], ["L", -255, -30], ["L", -248, -28],
+    ["Q", -200, -32, -150, -28], ["Q", -96, -44, -58, -27], ["Q", -28, -15, -2, -6],
+    ["Q", 8, -1, -1, 5], ["Q", -30, 7, -56, 5], ["Q", -60, 15, -70, 22], ["Q", -82, 33, -101, 28],
+    ["Q", -114, 40, -131, 30], ["L", -150, 27], ["Q", -200, 31, -250, 29], ["L", -300, 30]], 21, 8);
+  G.thumb = poly([["M", -112, 22], ["Q", -84, 34, -52, 22], ["Q", -44, 18, -50, 13], ["Q", -80, 16, -108, 8]], 22, 6);
+  // paper grain tile (static)
+  if (LOOK === "paper") {
+    const g = document.createElement("canvas"); g.width = g.height = 256; const gx = g.getContext("2d");
+    const im = gx.createImageData(256, 256), r = rng(99);
+    for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (r() - 0.5) * 26; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+    gx.putImageData(im, 0, 0);
+    gx.globalAlpha = 0.18; gx.strokeStyle = "#fff";
+    for (let i = 0; i < 90; i++) { const x = r() * 256, y = r() * 256, a = r() * Math.PI, l = 6 + r() * 18; gx.beginPath(); gx.moveTo(x, y); gx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); gx.stroke(); }
+    G.grain = ctx.createPattern(g, "repeat");
+  }
+}
+function snowY(x) { return 872 + 5 * Math.sin(x * 0.013) + 3 * Math.sin(x * 0.031 + 1); }
+function tree(x, y, len, ang, depth, seed) {
+  const r = rng(seed), out = [];
+  (function br(x, y, len, ang, d, w) {
+    const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+    const nx = -Math.sin(ang) * w / 2, ny = Math.cos(ang) * w / 2;
+    out.push([[x + nx, y + ny], [ex + nx * 0.6, ey + ny * 0.6], [ex - nx * 0.6, ey - ny * 0.6], [x - nx, y - ny]]);
+    if (d > 0) { const k = 2 + (r() < 0.4 ? 1 : 0); for (let i = 0; i < k; i++) br(ex, ey, len * (0.62 + r() * 0.16), ang + (r() - 0.5) * 1.1, d - 1, w * 0.62); }
+  })(x, y, len, ang, depth, Math.max(2, len * 0.14));
+  return out;
+}
+
+// ---------- the clock: one place for every cue ----------
+const CUE = {
+  fadeIn: [0, 2.4], handIn: [3.4, 5.9], pull1: [6.0, 7.4], pull2: [7.6, 9.0], stab: 9.3,
+  drops: [10.2, 11.4, 12.6], push: [1.0, 15.5], handOut: [15.6, 18.2],
+  text: [17.0, 17.5, 18.0], fadeOut: [21.0, 22.0]
+};
+const TIP = [1010, 762], HAND_ROT = -0.21;
+
+function handPose(t) {
+  const inP = expoOut(seg(t, ...CUE.handIn)), outP = quintIO(seg(t, ...CUE.handOut));
+  let dx = (1 - inP) * -620 + outP * -900, dy = (1 - inP) * 260 + outP * 700;
+  // sewing pulls: up-and-back arcs
+  for (const [a, b] of [CUE.pull1, CUE.pull2]) { const u = seg(t, a, b), s = Math.sin(Math.PI * sineIO(u)); dx -= 34 * s; dy -= 70 * s; }
+  // stab: 4 frames down, then a sprung recoil that settles 14px above
+  const st = t - CUE.stab;
+  if (st > 0) { const down = clamp(st / (4 / 24)); dy += 22 * down; const rec = spring(st - 4 / 24, 0.6, 3.2); dy -= 36 * rec; dx -= 8 * rec; }
+  return [dx, dy];
+}
+function tipWorld(t) { const [dx, dy] = handPose(t); return [TIP[0] + dx, TIP[1] + dy]; }
+
+// physics for one drop: forms at the fingertip, detaches, free-falls (g in stage px/s^2), soaks into snow
+const PX_PER_M = 470, GRAV = 9.81 * PX_PER_M;
+const LAND_X = [0, 40, -34];
+function drawDrops(t, layer) {
+  CUE.drops.forEach((t0, i) => {
+    const form = 0.8, tDetach = t0 + form, [tx, ty] = tipWorld(Math.min(t, tDetach));
+    const x0 = tx + 2, y0 = ty + 8, landX = x0 + LAND_X[i], landY = snowY(landX) + 2;
+    const fallT = Math.sqrt(2 * (landY - y0) / GRAV), tLand = tDetach + fallT;
+    if (t < t0) return;
+    if (layer === "snow" && t >= tLand) {             // soak: ellipse grows and darkens at the rim
+      const s = expoOut(seg(t, tLand, tLand + 0.4)), rx = 10 + 9 * s, ry = 4 + 3 * s;
+      ctx.fillStyle = P.bloodDark; ctx.beginPath(); ctx.ellipse(landX, landY, rx + 1.2, ry + 0.8, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = P.blood; ctx.beginPath(); ctx.ellipse(landX - 0.6, landY - 0.4, rx, ry, 0, 0, 7); ctx.fill();
+      // crown of tiny flecks thrown on impact
+      const r = rng(500 + i); for (let k = 0; k < 4; k++) { const a = Math.PI + r() * Math.PI, d = (10 + r() * 10) * s; ctx.beginPath(); ctx.ellipse(landX + Math.cos(a) * d * 1.6, landY + Math.sin(a) * d * 0.25, 1.6, 1, 0, 0, 7); ctx.fill(); }
+    }
+    if (layer === "air" && t < tLand) {
+      let x = x0, y = y0, rad, stretch = 1;
+      if (t < tDetach) { const g = sineIO(seg(t, t0, tDetach)); rad = 1 + 8 * g; y = ty + 4 + 5 * g; x = tx + 2; stretch = 1 + 0.35 * g; }
+      else { const u = t - tDetach; y = y0 + 0.5 * GRAV * u * u; x = x0 + LAND_X[i] * (u / fallT); rad = 9; stretch = 1 + Math.min(0.9, GRAV * u / 2600); }
+      ctx.fillStyle = P.blood; ctx.beginPath(); ctx.ellipse(x, y, rad / Math.sqrt(stretch), rad * stretch, 0, 0, 7); ctx.fill();
+    }
+  });
+}
+
+function drawFlakes(t) {
+  const tq = Math.floor(t * 12) / 12;                 // snow on twos
+  const L = [[150, 2.2, 40, 0.75, 1], [90, 3.6, 70, 0.9, 2], [40, 6.5, 110, 1, 3]];
+  ctx.fillStyle = P.flake;
+  for (const [n, size, v, alpha, s] of L) {
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < n; i++) {
+      const r = rng(s * 1000 + i), x0 = 800 + r() * 760, y0 = r() * 900, ph = r() * 6.28, sz = size * (0.7 + r() * 0.6);
+      const y = (y0 + v * tq) % 920 + 20, x = x0 + Math.sin(tq * 0.6 + ph) * 14 * s + tq * 6;
+      const rot = Math.floor(tq * 2 + ph * 3) * 0.7;
+      ctx.beginPath();
+      for (let k = 0; k < 5; k++) { const a = rot + k * 1.2566, rr = sz * (0.7 + 0.3 * hash(i * 5 + k, s)); k ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawHand(t) {
+  const [dx, dy] = handPose(t);
+  ctx.save(); ctx.translate(TIP[0] + dx, TIP[1] + dy); ctx.rotate(HAND_ROT);
+  // needle + thread, held between thumb and index
+  const pull = Math.max(Math.sin(Math.PI * sineIO(seg(t, ...CUE.pull1))), Math.sin(Math.PI * sineIO(seg(t, ...CUE.pull2))));
+  ctx.strokeStyle = LOOK === "grey" ? "#000" : "#0A0B0D"; ctx.lineCap = "round";
+  ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(-50, 8); ctx.lineTo(4, 48); ctx.stroke();      // needle
+  ctx.lineWidth = 1.2; ctx.strokeStyle = LOOK === "grey" ? "#444" : "#5A6068";
+  ctx.beginPath(); ctx.moveTo(-44, 12); ctx.quadraticCurveTo(-90, -40 - 60 * pull, -150 - 40 * pull, 20 + 30 * pull); ctx.stroke();  // thread
+  const rim = [1.8, -1.8];
+  const parts = [G.sleeve, G.hand, G.thumb];
+  if (LOOK === "paper") parts.forEach(q => fillPoly(q, P.rim));
+  ctx.save(); if (LOOK === "paper") ctx.translate(-rim[0], -rim[1]); parts.forEach(q => fillPoly(q, P.hand)); ctx.restore();
+  ctx.restore();
+}
+
+function drawText(t) {
+  const cols = ["白如雪", "红如血", "黑如乌木"];
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const fs = Math.round(84 * K), step = Math.round(104 * K);
+  ctx.font = `600 ${fs}px "NSC", serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = P.text;
+  cols.forEach((col, ci) => {
+    const a = sineIO(seg(t, CUE.text[ci], CUE.text[ci] + 0.7)) * (1 - seg(t, ...CUE.fadeOut));
+    if (a <= 0) return;
+    ctx.globalAlpha = a;
+    const x = Math.round(OX + (452 - ci * 124) * K);
+    [...col].forEach((ch, k) => ctx.fillText(ch, x, Math.round(OY + (300 + k * 104) * K)));
+  });
+  ctx.restore();
+}
+
+// Stop-motion: every drawing is held for two frames (12 drawings per second at 24 fps).
+const ON = Number(Q.get("on") || 2), FPS = 24;
+function renderAt(t) {
+  t = clamp(Math.floor(t * FPS / ON + 1e-6) * ON / FPS, 0, DUR);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = "none";
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  // camera: slow push toward the sill, parked before the text appears
+  const s = 1 + 0.12 * sineIO(seg(t, ...CUE.push)), F = [1010, 880];
+  ctx.setTransform(K * s, 0, 0, K * s, OX + K * (F[0] - F[0] * s), OY + K * (F[1] - F[1] * s));
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, SW, SH); ctx.clip();
+  // outside, clipped to the window
+  ctx.save(); trace(G.open); ctx.clip();
+  const sky = ctx.createLinearGradient(0, 80, 0, 900); sky.addColorStop(0, P.skyTop); sky.addColorStop(1, P.skyBot);
+  ctx.fillStyle = sky; ctx.fillRect(800, 60, 760, 860);
+  piece(G.far, P.far, 3); piece(G.tower, P.far, 0);
+  for (const tr of G.trees) for (const q of tr) fillPoly(q, P.tree);
+  piece(G.near, P.near, 5);
+  drawFlakes(t);
+  piece(G.snow, P.snow, 4);
+  drawDrops(t, "snow");
+  ctx.restore();
+  // wall with the window cut out, then the ebony frame and ledge
+  ctx.save(); ctx.beginPath(); ctx.rect(-200, -200, SW + 400, SH + 400); trace(G.frameOuter, false); ctx.fillStyle = P.wall; ctx.fill("evenodd"); ctx.restore();
+  ctx.save(); ctx.beginPath(); trace(G.frameOuter); G.open.slice().reverse().forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+  if (LOOK === "paper") { ctx.fillStyle = P.rim; ctx.fill("evenodd"); ctx.translate(2, 2); }
+  ctx.fillStyle = P.frame; ctx.fill("evenodd"); ctx.restore();
+  piece(G.ledge, P.frame, 0, [0, 2]);
+  drawHand(t);
+  drawDrops(t, "air");
+  if (LOOK === "paper") {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const v = ctx.createRadialGradient(W * 0.56, H * 0.58, H * 0.25, W * 0.5, H * 0.5, H * 0.95);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.45)"); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "overlay"; ctx.globalAlpha = 0.16; ctx.fillStyle = G.grain; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  drawText(t);
+  // exposure: in from black, out to black
+  const dark = 1 - expoOut(seg(t, ...CUE.fadeIn)) + seg(t, ...CUE.fadeOut);
+  if (dark > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = clamp(dark); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+}
+window.renderAt = renderAt;
+window.CUE = CUE;
+
+window.__ready = false;
+(async () => {
+  buildGeometry();
+  try { const f = new FontFace("NSC", "url(/fonts/NotoSerifSC-600.ttf)", { display: "block" }); await f.load(); document.fonts.add(f); } catch (e) { console.warn("font", e); }
+  await document.fonts.ready;
+  renderAt(Number(Q.get("t") || 0));
+  window.__ready = true;
+  if (!Q.has("t")) { const t0 = performance.now(); const loop = now => { renderAt(((now - t0) / 1000) % DUR); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+})();
+</script>
+</body>
+</html>
