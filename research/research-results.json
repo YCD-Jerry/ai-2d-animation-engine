@@ -1,0 +1,3291 @@
+{
+ "research:ai-research": {
+  "summary_zh": "AI 做 2D 动画的研究分两条路。“扩散/像素路线”让模型直接画出每一帧（如 ToonComposer、AniSora）。它想象力强，但每帧都是重新“猜”出来的，脸型、颜色、线条会有细微漂移，而且要大显卡、片段短、许可常受限。“代码/矢量/参数路线”让 AI 写描述形状与运动的代码或数据（SVG、GSAP、Lottie、骨骼与关键帧），再由渲染器逐帧算出画面，所以角色与颜色天生一致，可改，可复现。2024–2026 年代码路线有三大进展：一是写完动画后用程序自动检查“动得对不对”再修改（MoVer、MotionGraphicsBench）；二是让视频模型只当动作参考，再拟合回矢量（LiveSVG）；三是用控制点、网格、骨骼形变让矢量画面也能柔软、有生命感。研究同时证明，大模型“画得像，但时间感差”，而节奏与缓动恰恰是人类导演品味所在。建议：以代码路线为核心，搭建“导演意图→动作代码+可执行检查→渲染→测量→修复”的闭环；口型用 Rhubarb 这类确定性工具；扩散模型只作可选的动作参考或精修后端。",
+  "key_insights": [
+   {
+    "insight": "“生成→渲染→程序验证→修复”闭环能大幅提高 LLM 动画的正确率：MoVer 一次通过率 58.8%，迭代修复后达 93.6%；MotionGraphicsBench 的确定性验证程序与人工判断一致率 93.3%，比前沿 VLM 评审高 4.4–12.8 个百分点。",
+    "implication": "引擎的每个镜头应同时产出“动画代码+可执行运动断言”（谁动、何时动、往哪动、多快、是否缓入落地）。导演的话先编译成断言，再写代码。motion-doctor 的测量项（硬停、冻结、循环接缝）可以直接做成断言库，VLM 只作辅助裁判。",
+    "sources": [
+     "https://mover-dsl.github.io",
+     "https://arxiv.org/abs/2502.13372",
+     "https://arxiv.org/abs/2611.10592",
+     "https://motion-graphics-bench.github.io"
+    ]
+   },
+   {
+    "insight": "可靠性主要来自“多候选+自动筛选”：在 MotionGraphicsBench 上，各模型的 pass@32 最高可达 95%，远高于只生成一次；以验证程序作奖励做 GRPO 微调后，开源模型的 pass@1 从 30.31% 升到 52.19%。",
+    "implication": "“千倍效率”来自并行：一次生成 N 个版本，由机器淘汰不合格的，只把 2–3 个好版本交给导演挑选。导演的采纳和否决记录回流成偏好数据，将来可用于奖励微调。",
+    "sources": [
+     "https://arxiv.org/abs/2611.10592",
+     "https://huggingface.co/datasets/figma-ai/motion-graphics-bench"
+    ]
+   },
+   {
+    "insight": "前沿模型“画得像，但动不准”：在 Animation2Code 中，GPT-5.4、Claude Sonnet 4.6、Gemini 3 Flash 的外观分约 0.80–0.84，时序分只有约 0.29–0.32；Graphic-Design-Bench 也认为动画的时间分解基本未解决。",
+    "implication": "节奏、缓动、停顿、重叠正是品味所在，也是 LLM 最弱的地方。应由导演定调，再由经过验证的时间原语库（曲线、弹簧、二拍、落地）承担；LLM 负责选择和组合，不凭空写 timing。节奏可以用 CoTracker3 式的轨迹指标来量化。",
+    "sources": [
+     "https://anya-ji.github.io/animation2code-website",
+     "https://arxiv.org/abs/2606.28593",
+     "https://arxiv.org/abs/2604.04192"
+    ]
+   },
+   {
+    "insight": "矢量/参数表达天然保证身份、颜色、线条一致，短板是非刚性形变：VAnim 与 LiveSVG 都指出，LLM 常用的 CSS/SMIL 刚性变换做不出柔软形变。LiveSketch（局部偏移+全局仿射）和 AniClipart（关键点贝塞尔轨迹+ARAP+骨长约束）给出了解法。",
+    "implication": "引擎的表演层要把形变当作一等公民：提供骨骼、ARAP 网格、路径控制点三种形变，并加上骨长、面积保持等约束。这样才能做出呼吸、挤压拉伸等生命感，同时不丢一致性。",
+    "sources": [
+     "https://livesketch.github.io/",
+     "https://aniclipart.github.io/",
+     "https://arxiv.org/abs/2605.01517",
+     "https://arxiv.org/abs/2605.30174"
+    ]
+   },
+   {
+    "insight": "扩散模型可以只当“动作参考”：LiveSVG 先用 Veo 3.1、WAN 2.2 或 LTX 2.3 生成参考视频，再把原 SVG 可微拟合上去，输出可编辑的 SMIL 动画，每个约 5 分钟，峰值显存 7.4GB。",
+    "implication": "这条路把扩散的想象力和代码的一致性接了起来：复杂的有机动作先让视频模型演一遍，再投影回我们的绑定，成品仍是可改、可验证的代码。LiveSVG 未开源，需要自研；参考视频可以用 Apache-2.0 许可的 AniSora 生成。",
+    "sources": [
+     "https://matanlevy.com/LiveSVG",
+     "https://arxiv.org/abs/2605.30174",
+     "https://github.com/bilibili/Index-anisora"
+    ]
+   },
+   {
+    "insight": "人类主导的交互方式已有实证：Keyframer 发现用户偏爱分步提示、直接改代码和多版本对比；LogoMotion（CHI 2025）用末帧对照做程序修复，并提供与代码绑定的控件；VAnim 用稀疏状态更新，把修改序列缩短 9.8 倍以上；SketchDynamics 表明草图能低成本表达运动意图，但有歧义时需要澄清。",
+    "implication": "核心数据结构应是持久的场景图加时间线。AI 的每次修改都是可审阅的 diff，导演可以接受或回滚。输入可以是文字、在画面上画箭头或路径，也可以是参数滑杆；系统遇到歧义先问再做。",
+    "sources": [
+     "https://arxiv.org/abs/2402.06071",
+     "https://arxiv.org/abs/2405.07065",
+     "https://arxiv.org/abs/2605.01517",
+     "https://arxiv.org/abs/2601.20622"
+    ]
+   },
+   {
+    "insight": "Planner–Coder–Critic 多代理架构已在 Manim 教学视频上跑通：Code2Video 用视觉锚点网格修正布局，效果比直接写代码提升 40%；TheoremExplainAgent 成功率 93.8%，但多数视频有小的布局问题。",
+    "implication": "布局问题（重叠、越界、遮挡、抖音安全区）是代码动画最常见的瑕疵，需要自动版面检查。“锚点网格”可以作为提示词与验证共用的坐标系。",
+    "sources": [
+     "https://github.com/showlab/Code2Video",
+     "https://arxiv.org/abs/2510.01174",
+     "https://arxiv.org/abs/2502.19400"
+    ]
+   },
+   {
+    "insight": "Lottie 正在成为可学习的矢量动画语言：OmniLottie（4B，Apache-2.0）与 LottieGPT（CVPR 2026）把 Lottie JSON 分词后由视觉语言模型直接生成。但训练数据多为非商用（NC）许可，产出偏图标级动效。",
+    "implication": "引擎的内部格式应能导出 Lottie，便于在 App 和网页播放。这类模型只当草稿或检索种子，不作为质量来源；商用前需评估用 NC 数据训练的权重有何风险。",
+    "sources": [
+     "https://github.com/OpenVGLab/OmniLottie",
+     "https://arxiv.org/abs/2603.02138",
+     "https://arxiv.org/abs/2604.11792",
+     "https://huggingface.co/datasets/OmniLottie/MMLottie-2M"
+    ]
+   },
+   {
+    "insight": "2D 扩散工具瞄准的是传统流程中最贵的补间和上色：ToonComposer 一步完成两者，但 480p×61 帧约需 57GB 显存；AniDoc/LVCD 依赖 SVD 社区许可（年收入超过 100 万美元需另行授权）；ToonCrafter 单次最多生成 16 帧。",
+    "implication": "在矢量路线里，颜色是参数，上色一致性的问题根本不存在；补间由插值加形变求解。扩散工具留作将来栅格精修的可选后端，v1 不依赖它们。",
+    "sources": [
+     "https://github.com/TencentARC/ToonComposer",
+     "https://github.com/Doubiiu/ToonCrafter",
+     "https://github.com/robbyant-research/AniDoc",
+     "https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt/blob/main/LICENSE.md"
+    ]
+   },
+   {
+    "insight": "数据版权是暗礁：Sakuga-42M 的 arXiv 论文已撤回（管理员注明提交者无权授予许可），原 GitHub 库已 404；MMLottie-2M、MMSVG-2M、MixamoLine240、MotionGraphicsBench 均为 CC BY-NC-SA 许可。",
+    "implication": "应自建干净、可授权的动作库和评测集：我们自己渲染的镜头加上导演的决策记录，就是专属的数据飞轮。外部 NC 数据只用于内部评测。",
+    "sources": [
+     "https://arxiv.org/abs/2405.07425",
+     "https://huggingface.co/datasets/OmniLottie/MMLottie-2M",
+     "https://github.com/OmniSVG/OmniSVG",
+     "https://github.com/lisiyao21/AnimeInbet",
+     "https://huggingface.co/datasets/figma-ai/motion-graphics-bench"
+    ]
+   },
+   {
+    "insight": "角色表演已有确定性的现成工具：Rhubarb（MIT）把语音转成九种口型的时间表；Animated Drawings（MIT，已归档）证明“画→分割→骨骼→ARAP→BVH 动捕重定向”可以全自动跑通；Sketch2Anim 用分镜草图中的关键姿势和轨迹驱动动作。",
+    "implication": "v1 的角色表演可以全部用数据轨道表达：音频生成口型轨，分镜或动捕生成骨骼轨，逐帧可复现，关键帧可以手改。中文口型需要实测 phonetic 模式，或自建拼音到口型的映射表。",
+    "sources": [
+     "https://github.com/DanielSWolf/rhubarb-lip-sync",
+     "https://github.com/facebookresearch/AnimatedDrawings",
+     "https://zhongleilz.github.io/Sketch2Anim"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "MoVer",
+    "category": "代码动画·验证 DSL",
+    "what": "一阶逻辑 DSL，自动核验 LLM 写的 SVG 动画是否按描述运动",
+    "license": "Apache-2.0",
+    "open_source": true,
+    "status": "v0.4.0（2026-10-23）；SIGGRAPH 2025/TOG；pip 包 mover；42★",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "pip 可装；一次通过率 58.8%，迭代修复后 93.6%。把 motion-doctor 的测量写成断言接入，就是引擎质检的核心。",
+    "url": "https://github.com/jama1017/MoVer"
+   },
+   {
+    "name": "MotionGraphicsBench",
+    "category": "评测基准",
+    "what": "100 个专家任务：给静态 SVG 和改动指令，用确定性程序逐条验收",
+    "license": "数据集 CC BY-NC-SA 4.0（Hugging Face）",
+    "open_source": true,
+    "status": "arXiv 2611.10592 v3（2026-11-30）；HF 数据 2026-12-06 更新；Stanford+Figma",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "验证程序与人工一致率 93.3%，胜过 VLM 评审；可直接用作内部回归测试，NC 许可仅限非商用。",
+    "url": "https://motion-graphics-bench.github.io"
+   },
+   {
+    "name": "Rhubarb Lip Sync",
+    "category": "口型同步",
+    "what": "离线命令行：从语音生成 A–H、X 九种口型时间表（JSON 等）",
+    "license": "MIT（依赖均为宽松许可；输出数据归用户）",
+    "open_source": true,
+    "status": "v1.14.0（2025-04-03）；现代化分支 2026-12-05 仍有提交；2.9k★",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "确定性、可复现，JSON 可直接驱动矢量嘴型；英语识别最准，中文需用 phonetic 模式，精度待实测。",
+    "url": "https://github.com/DanielSWolf/rhubarb-lip-sync"
+   },
+   {
+    "name": "LiveSVG",
+    "category": "视频→矢量拟合",
+    "what": "先用图生视频模型生成参考视频，再把原 SVG 可微拟合上去输出 SMIL 动画",
+    "license": "论文 CC BY 4.0；代码未发布",
+    "open_source": false,
+    "status": "arXiv 2605.30174（2026-05-28）；仅有论文和 ChallengeSVG 基准",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "分组单应+路径控制点偏移，无需骨骼；约 5 分钟/个、7.4GB 显存。未开源，是扩散出动作、代码保一致的桥梁。",
+    "url": "https://arxiv.org/abs/2605.30174"
+   },
+   {
+    "name": "Animation2Code",
+    "category": "评测基准·时序",
+    "what": "1069 段网页动画视频，让模型还原 HTML/CSS/JS，分开评外观与时序",
+    "license": "论文 CC BY 4.0；代码/数据许可 unverified",
+    "open_source": true,
+    "status": "arXiv 2606.28593 v3（2026-12-06）；GitHub 代码和 HF 数据已发布",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "GPT-5.4、Claude Sonnet 4.6 外观分≈0.82–0.84，时序分仅≈0.3；可借用其 CoTracker3 轨迹指标量化节奏。",
+    "url": "https://anya-ji.github.io/animation2code-website"
+   },
+   {
+    "name": "LiveSketch / AniClipart",
+    "category": "矢量动画·SDS 优化",
+    "what": "借文生视频模型的 SDS 信号优化矢量笔触或关键点轨迹，让草图动起来",
+    "license": "LiveSketch：Apache-2.0；AniClipart：仓库无 LICENSE",
+    "open_source": true,
+    "status": "LiveSketch CVPR 2024 Highlight，仓库停更于 2023-12（490★）；AniClipart IJCV，最近推送 2025-02（52★）",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "输出仍是矢量，身份一致；局部偏移+全局仿射、贝塞尔轨迹+ARAP+骨长约束值得移植。只支持单主体，优化慢。",
+    "url": "https://livesketch.github.io/"
+   },
+   {
+    "name": "Keyframer / LogoMotion",
+    "category": "LLM 写动画代码·人机交互",
+    "what": "LLM 为 SVG/logo 写动画代码，并支持直接改代码或用控件微调",
+    "license": "Keyframer：Apple 示例代码许可（可改可分发，不授专利）；LogoMotion：未开源",
+    "open_source": true,
+    "status": "Keyframer 仓库 2024-06 首发、2026-09 更新（77★）；LogoMotion CHI 2025，无代码",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "用户偏爱分步提示、直接改代码、多版本对比；LogoMotion 以末帧对照目标做程序修复。导演界面可照此设计。",
+    "url": "https://github.com/apple-aiml-research/ml-keyframer"
+   },
+   {
+    "name": "Code2Video / TheoremExplainAgent",
+    "category": "Manim 视频代理",
+    "what": "Planner/Coder/Critic 多代理写 Manim 代码，生成教学讲解视频",
+    "license": "两者均为 MIT",
+    "open_source": true,
+    "status": "Code2Video ICML 2026，最近推送 2026-11-17（2.5k★）；TEA ACL 2025 Oral（1.5k★）",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "Critic 用视觉锚点网格修布局，比直接写代码提升 40%；TEA 成功率 93.8%，但多有布局小毛病。借其分工与版面检查。",
+    "url": "https://github.com/showlab/Code2Video"
+   },
+   {
+    "name": "VAnim",
+    "category": "LLM 矢量动画·强化学习",
+    "what": "LLM 对持久 SVG DOM 做稀疏状态更新来生成动画，用 GRPO 强化训练",
+    "license": "代码与 SVGAnim-134k 均未发布（项目页称即将发布）",
+    "open_source": false,
+    "status": "ICML 2026；arXiv 2605.01517（2026-05-02）",
+    "quality": 3,
+    "ai_drivable": 1,
+    "verdict": "watch",
+    "note": "序列缩短 9.8 倍以上，不动的元素原样保留，对应“AI 改动=可审阅 diff”；论文指出 CSS/SMIL 难做非刚性形变。",
+    "url": "https://arxiv.org/abs/2605.01517"
+   },
+   {
+    "name": "Animated Drawings（含 DrawingSpinUp、Sketch2Anim）",
+    "category": "绘画角色→绑定→动作",
+    "what": "把手绘人物自动分割、配骨骼，用 ARAP 形变并重定向 BVH 动捕动作",
+    "license": "Animated Drawings：MIT（数据集 MIT）；Sketch2Anim：MIT；DrawingSpinUp：无 LICENSE",
+    "open_source": true,
+    "status": "Animated Drawings 2025-09-03 归档只读（12.8k★）；DrawingSpinUp SIGGRAPH Asia 2024；Sketch2Anim SIGGRAPH 2025",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "全流程确定性，证明“画→骨骼→动作库”可行；已停维护，宜借 ARAP+BVH 重定向思路自写。Sketch2Anim 示范草图驱动关键姿势。",
+    "url": "https://github.com/facebookresearch/AnimatedDrawings"
+   },
+   {
+    "name": "OmniLottie / LottieGPT",
+    "category": "文生 Lottie",
+    "what": "把 Lottie JSON 分词，让视觉语言模型从文、图、视频直接生成矢量动画",
+    "license": "OmniLottie 代码与权重 Apache-2.0；MMLottie-2M 为 CC BY-NC-SA 4.0；LottieGPT 仓库无 LICENSE",
+    "open_source": true,
+    "status": "均为 CVPR 2026；OmniLottie 2026-03 发布 4B 权重（821★）；LottieGPT 仓库 2026-06（40★）",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "4B 模型约需 15GB 显存，产出偏图标级动效；“成功率 97.3%”来自二手摘录，未核实。可当草稿种子，引擎应能导出 Lottie。",
+    "url": "https://github.com/OpenVGLab/OmniLottie"
+   },
+   {
+    "name": "LLM SVG 生成器（OmniSVG / StarVector / LLM4SVG / Chat2SVG）",
+    "category": "矢量素材生成",
+    "what": "从文字或图片生成 SVG 代码，用于生成或矢量化图标、道具与简单插画",
+    "license": "OmniSVG、StarVector：Apache-2.0；LLM4SVG：MIT；Chat2SVG：无 LICENSE；MMSVG-2M：CC BY-NC-SA",
+    "open_source": true,
+    "status": "OmniSVG NeurIPS 2025，1.1 版 8B/4B 权重 2025-12（2.7k★）；StarVector CVPR 2025（4.7k★）；Chat2SVG CVPR 2025",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "StarVector 自述不适合插画；OmniSVG 能画动漫角色，但 8B 约需 26GB 显存。主角资产仍由人或 drawn-in-code 绘制。",
+    "url": "https://github.com/OmniSVG/OmniSVG"
+   },
+   {
+    "name": "Index-AniSora",
+    "category": "动漫视频生成模型",
+    "what": "B 站开源的动漫图生视频模型，支持插帧、线稿/姿态/音频引导与超分",
+    "license": "仓库 Apache-2.0；V2/V3 权重 Apache-2.0；RL 版需申请",
+    "open_source": true,
+    "status": "V3.2（Wan2.2，8 步）2025-09-23；Anymask 2025-10-31；仓库 2026-07（2.6k★）",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "许可宽松，有 12GB 显存版，适合当 LiveSVG 式“动作参考视频”的来源；官方样例含日本动画画面，素材版权需自行把关。",
+    "url": "https://github.com/bilibili/Index-anisora"
+   },
+   {
+    "name": "ToonComposer",
+    "category": "2D 扩散·补间+上色",
+    "what": "用少量关键帧草图加一张上色参考，一步生成补间并上色的卡通片段",
+    "license": "MIT（代码与权重）；底模 Wan2.1 另有许可",
+    "open_source": true,
+    "status": "ICLR 2026；权重发布于 2025-08-15；仓库 2026-11 仍有推送（603★）",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "watch",
+    "note": "最贴近传统流程的扩散工具，但 480p×61 帧约需 57GB 显存，仍有逐帧细微漂移；留作将来的栅格精修后端。",
+    "url": "https://github.com/TencentARC/ToonComposer"
+   },
+   {
+    "name": "AnimeInbet",
+    "category": "线稿补间·几何图",
+    "what": "把线稿转成端点图，靠顶点对应与重定位做补间，避免像素混合把线弄糊",
+    "license": "代码仅限非商用；MixamoLine240 数据 CC BY-NC-SA 4.0",
+    "open_source": true,
+    "status": "ICCV 2023；仓库 2024-04 后无更新（373★）；依赖 PyTorch 1.7 老环境",
+    "quality": 2,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "思路与我们一致：在几何层（顶点/笔画）补间，而非像素层；可借顶点对应+可见性预测，自研矢量笔画补间。",
+    "url": "https://github.com/lisiyao21/AnimeInbet"
+   },
+   {
+    "name": "ToonCrafter / AniDoc / LVCD",
+    "category": "2D 扩散·补间与线稿上色",
+    "what": "ToonCrafter 做卡通补间；AniDoc、LVCD 按角色设定图给线稿视频上色",
+    "license": "ToonCrafter 代码 Apache-2.0（权重未标注）；AniDoc Apache-2.0；LVCD 无 LICENSE；后两者依赖 SVD 社区许可",
+    "open_source": true,
+    "status": "ToonCrafter SIGGRAPH Asia 2024，2025-03 后停更（6.1k★）；AniDoc CVPR 2025；LVCD SIGGRAPH Asia 2024",
+    "quality": 3,
+    "ai_drivable": 2,
+    "verdict": "skip",
+    "note": "ToonCrafter 单次≤16 帧、约 24GB 显存，AniDoc 14 帧约 14GB；矢量路线里颜色是参数，没有上色难题。仅作基线参考。",
+    "url": "https://github.com/Doubiiu/ToonCrafter"
+   },
+   {
+    "name": "LivePortrait",
+    "category": "人脸驱动（像素）",
+    "what": "用驱动视频或表情模板，让单张人像或猫狗照片做表情与头部动作",
+    "license": "代码 MIT；内置 InsightFace 检测模型仅限非商用研究，商用需替换",
+    "open_source": true,
+    "status": "仓库 2026-06（19.7k★）；动物模式 2025-01；README 称已被多家视频平台采用",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "skip",
+    "note": "面向写实人像，输出像素帧，与矢量路线不匹配；“表演视频→关键点→重定向”的思路或可借来做导演表情捕捉（待验证）。",
+    "url": "https://github.com/KlingAIResearch/LivePortrait"
+   },
+   {
+    "name": "Sakuga-42M",
+    "category": "动画数据集",
+    "what": "号称含 4200 万关键帧的卡通动画视频数据集，附文字描述与标签",
+    "license": "官方许可不明；HF 门控访问；arXiv 论文已撤回",
+    "open_source": false,
+    "status": "arXiv 2405.07425 已撤回（管理员注：提交者无权授予许可）；原 GitHub 库 404",
+    "quality": 2,
+    "ai_drivable": 1,
+    "verdict": "skip",
+    "note": "反面教材：抓取商业动画做数据集，版权风险极高。我们应自建干净、可授权的动作与偏好数据。",
+    "url": "https://arxiv.org/abs/2405.07425"
+   }
+  ],
+  "open_questions": [
+   "注：本轮网页搜索额度已用尽（约 12 次搜索，其余事实靠一手页面与 GitHub API 核查）。2025–2026 年的矢量笔画补间、中文口型、更多动效代理等方向可能有遗漏，需要时可在后续继续检索。",
+   "Rhubarb 的 phonetic 识别器对普通话配音的口型准确度如何？是否需要自建“拼音→口型”映射？（尚未实测）",
+   "MoVer 的谓词能否扩展到“品质”层面（缓动曲线形状、落地过冲、重叠与跟随、二拍节奏），而不只是检查“做没做到”？",
+   "内部场景格式选哪种：自定义 JSON 场景图、SVG+GSAP（MoVer 原生）还是 Lottie？怎样同时满足帧精确渲染契约、可 diff、可导出？",
+   "形变层如何与 drawn-in-code 的干介质笔触兼容：形变后重新生成笔触，还是变形已有笔触？会不会破坏手绘质感或引起闪烁？",
+   "自研 LiveSVG 式“视频参考→矢量拟合”的成本有多大？在本地显卡上，用哪个开源图生视频模型（如 AniSora V3.1 的 12GB 版、Wan2.2）作参考最划算？",
+   "MotionGraphicsBench 等 NC 数据只作内部评测是否足够？将来若商业化，评测集和偏好数据如何合法自建？",
+   "v1 的验收指标如何组合：断言通过率、轨迹时序相似度、导演一次采纳率？哪一项最能代表“优雅、有人味”？"
+  ]
+ },
+ "research:pipeline": {
+  "summary_zh": "2D 动画本质是每秒24格画面的连续播放。传统流程像一条流水线：剧本→分镜（镜头草图）→动态分镜（按配音计时的草稿片）→角色与场景设定→构图(layout)→原画（资深画师画关键姿态）→中间帧（补齐过渡）→清线→上色→背景→特效→合成与运镜→口型→剪辑、配乐、调色。为了省工，常用“拍二”（每秒12张）或“拍三”（每秒8张）。主要技法有：逐帧手绘（长片、日本动画）、骨骼/剪纸绑定（欧美 TV 常用）、矢量补间、动态图形（片头、短视频）、转描、有限动画。长片动画师每周只产出约5–10秒，TV 约30秒。日本 TV 动画一集约4,500–7,000张画，近年制作费约2,500–4,000万日元，中割一张常仅约200日元。长片约每分钟40–110万美元。作者性集中在故事、分镜、设定、关键姿态与节奏；最耗人力也最机械的是中割、清线、上色与合成。引擎应让人做前者，代码与 AI 包揽后者。",
+  "key_insights": [
+   {
+    "insight": "长片动画师每周只产出约5–10秒：《森林王子》时 Ollie Johnston 约15英尺≈10秒/周（含粗中割），Milt Kahl 约9英尺≈6秒；1938年 Disney 一周记录为10–35英尺。TV 动画约30秒/周。",
+    "implication": "真正的瓶颈是“导演认可的秒数”，不是画线。引擎应以“每小时导演认可秒数”为北极星指标，把人的时间只花在表演决定上。",
+    "sources": [
+     "https://andreasdeja.blogspot.com/2018/07/jungle-book-weekly-animation.html",
+     "https://bucksanimation.blogspot.com/2022/04/how-many-seconds-per-week.html",
+     "https://afilmla.blogspot.com/2007/03/average-animator-footage-in-1938.html"
+    ]
+   },
+   {
+    "insight": "日本 TV 动画一集约300–350卡、4,500–7,000张画。受访者称中割常约200日元/张，原画约2,000–7,000日元/卡。动画职年均收入227.5万日元，约为导演（733.8万）的三分之一，“动仕”常外包海外（JAniCA 2026，N=983）。",
+    "implication": "最机械、最低薪、最常外包的正是中割与上色。代码/AI 在这里杠杆最大，又几乎不碰作者性。但业内对失业很恐惧，应定位为替画师减负、保留画师风格。",
+    "sources": [
+     "https://ddnavi.com/serial/612178/a",
+     "https://www.janica.jp/survey/survey2026Report.pdf"
+    ]
+   },
+   {
+    "insight": "长片约每分钟41–108万美元：Lion King 为4,500万美元/88分钟，600+人；PatF 为1.05亿美元/97分钟；Klaus 为4,000万美元/97分钟。日本 TV 动画一集约从1,000–1,500万日元（2016）涨到2,500–4,000万日元（2025，Trigger 舛本和也的个人感受）。两者每分钟成本相差一到两个数量级。",
+    "implication": "差距主要来自画的张数与工时。引擎先追求“TV 成本＋长片质感”的窄风格（动态图形、rig、有限动画），不急于复刻全动画长片。",
+    "sources": [
+     "https://en.wikipedia.org/wiki/The_Lion_King",
+     "https://en.wikipedia.org/wiki/The_Princess_and_the_Frog",
+     "https://en.wikipedia.org/wiki/Klaus_(film)",
+     "https://nlab.itmedia.co.jp/cont/articles/4099194/"
+    ]
+   },
+   {
+    "insight": "动画史就是不断把机械层交给机器：赛璐珞（1914）、静电复印（1961年《101忠狗》）、CAPS 数字上色与数字多层摄影（1989–90）、Hanna-Barbera 数字上色省5:1、PatF 改用 Toon Boom Harmony。",
+    "implication": "每次技术浪潮自动化的都是描线、上色、摄影，表演与设计一直留给人。我们的引擎是下一层“代码化的上色＋摄影＋中割”，是顺势而非颠覆。",
+    "sources": [
+     "https://en.wikipedia.org/wiki/Traditional_animation",
+     "https://en.wikipedia.org/wiki/Multiplane_camera",
+     "https://en.wikipedia.org/wiki/The_Princess_and_the_Frog"
+    ]
+   },
+   {
+    "insight": "东映2025年5月的财报资料把 AI 列入分镜、上色、中割、背景。遭强烈反弹后澄清：前三项目前未用，背景图是 PFN Scenify 的案例（照片转背景，前处理时间降至1/6）。",
+    "implication": "AI 生成画面在业内高度敏感。引擎应透明标注哪些环节被自动化，优先用确定性代码而非生成像素，主打“人主导”。",
+    "sources": [
+     "https://animecorner.me/toei-animation-ai-backlash-denies/",
+     "https://www.cartoonbrew.com/tech/japans-toei-is-using-ai-tools-to-speed-up-animation-production-206801.html"
+    ]
+   },
+   {
+    "insight": "手绘线 AI 补帧和上色的研究进展快但不稳：AnimeInbet（ICCV 2023，无许可证）、ToonCrafter（SIGGRAPH Asia 2024，Apache-2.0，作者自称成功率不保证）、AniDoc（CVPR 2025，Apache-2.0）、BasicPBC（CVPR 2024 油漆桶上色）。",
+    "implication": "以结构化表示（矢量笔画、rig、参数）为主，这样中割就是 t 的纯函数，零闪烁。栅格 AI 补帧只作可选插件，留给手绘输入。",
+    "sources": [
+     "https://github.com/lisiyao21/AnimeInbet",
+     "https://github.com/Doubiiu/ToonCrafter",
+     "https://github.com/robbyant-research/AniDoc",
+     "https://github.com/ykdai/BasicPBC"
+    ]
+   },
+   {
+    "insight": "Klaus 不用着色器，由美术手绘光影与质感层，再动画化这些层，让它们跟随角色，以摆脱“贴纸感”，用约4,000万美元做出长片级观感。",
+    "implication": "光影可做成“随 rig 自动跟踪的手绘光影层”：保留手作外观，同时把 Klaus 靠人工动画化光影层的部分交给代码，是直接的效率倍增点。",
+    "sources": [
+     "https://blog.siggraph.org/?p=8714",
+     "https://en.wikipedia.org/wiki/Klaus_(film)"
+    ]
+   },
+   {
+    "insight": "节奏是动画的灵魂：24帧/秒下，拍二是每秒12张，拍三是8张；摄影表每行一帧，记录动作、台词音素与镜头；拖影帧模拟运动模糊，由 Tex Avery、Chuck Jones 在1930–40年代定型。",
+    "implication": "引擎需内置“拍数/曝光”与拖影。同一条运动可一键切换拍一/二/三，获得手作的顿挫与呼吸感，又不破坏逐帧确定性。",
+    "sources": [
+     "https://en.wikipedia.org/wiki/Inbetweening",
+     "https://en.wikipedia.org/wiki/Exposure_sheet",
+     "https://en.wikipedia.org/wiki/Smear_frame"
+    ]
+   },
+   {
+    "insight": "日本动画分工日益碎片化：2019年夏季35部新番几乎每集都设第二原画，且人数常多于第一原画，作画监督也层层叠加。",
+    "implication": "多人接力容易走形、不一致。AI 原生引擎可以把设定表写成代码作为唯一真源，让“一位导演＋AI”保持全片一致。",
+    "sources": [
+     "https://blog.sakugabooru.com/2019/08/31/the-fragmentation-of-anime-production-too-many-cooks-spoil-the-broth/"
+    ]
+   },
+   {
+    "insight": "口型同步已近“已解决”：Hanna-Barbera 的6个基本嘴型成为事实标准，Rhubarb 可从录音自动生成嘴型时间表。rig 角色前期打磨贵（Floyd County 用3年），之后转面和复用很快。",
+    "implication": "双人对谈类短片（如播客片段）适合作早期验证：rig 角色＋自动口型＋有限动画，最能展示“AI 干杂活、人管表演”。",
+    "sources": [
+     "https://github.com/DanielSWolf/rhubarb-lip-sync",
+     "https://www.toonboom.com/?p=14199"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "时间与节奏：拍数、摄影表、拖影",
+    "category": "基础技法",
+    "what": "24帧/秒；拍二=每秒12张，拍三=8张；摄影表逐帧记录动作、台词与镜头",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "代码可逐帧精确执行；把拍数量化和拖影做成一等功能，用更少张数出手作感（motion-lab 已是 t 的纯函数）",
+    "url": "https://en.wikipedia.org/wiki/Inbetweening"
+   },
+   {
+    "name": "剧本·分镜·动态分镜(animatic)",
+    "category": "前期",
+    "what": "把故事拆成镜头草图，再按配音/音乐计时成草稿片，定下全片节奏",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "use",
+    "note": "作者性最集中，由人定；AI 负责把草图和声音快速拼成可看的 animatic 并反复改，作为导演主界面",
+    "url": "https://en.wikipedia.org/wiki/Traditional_animation"
+   },
+   {
+    "name": "动画十二法则（Thomas & Johnston 1981）",
+    "category": "原则",
+    "what": "挤压拉伸、预备、缓入缓出、弧线、跟随与重叠等12条让动作可信的规则",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "use",
+    "note": "物理类（挤压、缓动、弧线、重叠）可写成代码规则和检查器；表演、夸张、吸引力仍靠人的品味",
+    "url": "https://en.wikipedia.org/wiki/Twelve_basic_principles_of_animation"
+   },
+   {
+    "name": "动态图形与网页/短视频动效（motion graphics）",
+    "category": "技法/短视频",
+    "what": "文字、图形、标志的运动设计：片头、发布会、UI 与短视频；AE 表达式即脚本动画",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "与现有 motion-lab 最贴近，纯代码可达最高质量，是“10%做到100%”的首选切入口",
+    "url": "https://en.wikipedia.org/wiki/Motion_graphics"
+   },
+   {
+    "name": "骨骼绑定/剪纸动画（rig-based，欧美 TV 常用）",
+    "category": "技法/TV流程",
+    "what": "角色拆成部件，加骨骼和变形器，靠调参数而非重画；常用 Toon Boom Harmony",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "TV 约30秒/周，长片约5秒/周；rig 前期贵（Floyd County 打磨3年），之后复用快，最适合代码驱动",
+    "url": "https://www.toonboom.com/?p=14199"
+   },
+   {
+    "name": "合成/摄影(撮影)与多层摄影机",
+    "category": "后期",
+    "what": "把角色、背景、光影与滤镜叠合并运镜；分层视差制造纵深",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "Disney 实体多层摄影机最多7层，最多需约12名技师，后被 CAPS 数字化；日本动画中撮影可左右最终观感，代码天然擅长",
+    "url": "https://en.wikipedia.org/wiki/Multiplane_camera"
+   },
+   {
+    "name": "中间帧(中割/douga)与清线(cleanup)",
+    "category": "中期（劳动密集）",
+    "what": "在关键帧之间补画过渡帧，再把草稿描成统一干净的线",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "矢量/rig 插值确定且精确；手绘线 AI 补帧仍不稳（ToonCrafter 自称成功率不保证），只作手绘输入的插件",
+    "url": "https://github.com/lisiyao21/AnimeInbet"
+   },
+   {
+    "name": "原画/关键姿态与 breakdown（pose-to-pose）",
+    "category": "中期（核心表演）",
+    "what": "资深动画师画出决定表演的关键姿态与转折帧，并标注中间帧间距",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "use",
+    "note": "表演就是作者性，应由人定；Disney 名家约6–10秒/周（含粗中割）。引擎要让导演用语言或拖拽快速摆姿态",
+    "url": "https://andreasdeja.blogspot.com/2018/07/jungle-book-weekly-animation.html"
+   },
+   {
+    "name": "角色/美术设定与 layout 构图",
+    "category": "前期",
+    "what": "设定表统一角色比例与转面；layout 定镜头、透视、角色位置与背景草图",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "use",
+    "note": "Sakugabooru 称 layout 是动画真正诞生处；设定表写成参数化代码可从根本上防走形，这正是 diffusion 的短板",
+    "url": "https://blog.sakugabooru.com/2019/08/31/the-fragmentation-of-anime-production-too-many-cooks-spoil-the-broth/"
+   },
+   {
+    "name": "描线上色与色彩设计（ink & paint / 仕上げ）",
+    "category": "后期（劳动密集）",
+    "what": "按色彩设定给每张线稿填色、分阴影；色彩设计决定全片色调",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "Hanna-Barbera 数字上色省5:1；矢量填色在代码里零成本，手绘线可用 AniDoc 参考上色；配色设计留给人",
+    "url": "https://openaccess.thecvf.com/content/CVPR2025/html/Meng_AniDoc_Animation_Creation_Made_Easier_CVPR_2025_paper.html"
+   },
+   {
+    "name": "背景美术（backgrounds）",
+    "category": "美术",
+    "what": "绘制场景，决定世界观与光线氛围，多为静止大图配合运镜",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "use",
+    "note": "可由人画或代码绘制（DrawKit）；东映/PFN Scenify 照片转背景让前处理降到1/6，但 AI 背景在业内争议大",
+    "url": "https://www.cartoonbrew.com/tech/japans-toei-is-using-ai-tools-to-speed-up-animation-production-206801.html"
+   },
+   {
+    "name": "特效动画（水火烟光、粒子）",
+    "category": "中期",
+    "what": "让自然现象与光效动起来：水、火、烟、尘、闪光、阴影等",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "Lion King 用 CAPS 做粒子与光效，PatF 给 Harmony 加了烟雾插件；程序化特效加拍二量化可兼顾手绘味",
+    "url": "https://en.wikipedia.org/wiki/The_Lion_King"
+   },
+   {
+    "name": "剪辑、配音配乐音效与调色",
+    "category": "后期",
+    "what": "先录对白供动画对口型；剪辑定节奏，配乐、音效与调色完成情绪",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "use",
+    "note": "可复用现有 montage-lab；音乐与声音的选择属作者性，AI 做对位、卡点、响度与色彩一致性检查",
+    "url": "https://en.wikipedia.org/wiki/Traditional_animation"
+   },
+   {
+    "name": "有限动画（limited animation）",
+    "category": "技法/成本策略",
+    "what": "少画多用：停格、循环、只动嘴眼、复用画面、拍三；UPA、Hanna-Barbera、日本 TV 动画",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "《A Charlie Brown Christmas》仅用7.6万美元、4个月做出30分钟；少而精的取舍是审美决定，由人定，代码执行",
+    "url": "https://en.wikipedia.org/wiki/Limited_animation"
+   },
+   {
+    "name": "口型同步（lip sync）",
+    "category": "中期",
+    "what": "按台词音素逐帧换嘴型；Hanna-Barbera 的6个基本嘴型是业界事实标准",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "Rhubarb Lip Sync 可从录音自动生成嘴型时间表（v1.14.0，2025-04；2026-12仍有提交），对白短片可直接用",
+    "url": "https://github.com/DanielSWolf/rhubarb-lip-sync"
+   },
+   {
+    "name": "西方长片流程（Disney、Klaus，逐帧手绘）",
+    "category": "流程",
+    "what": "逐帧手绘的最高标准：角色主管、原画、助理清线、中割、上色、特效、合成",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "Lion King 4,500万美元/600+人，PatF 1.05亿美元，Klaus 4,000万美元；Klaus 用手绘光影层跟随角色，去掉贴纸感",
+    "url": "https://blog.siggraph.org/?p=8714"
+   },
+   {
+    "name": "日本动画流程（原画/第二原画/动画/仕上げ/撮影，sakuga）",
+    "category": "流程",
+    "what": "以“卡”为单位分包：24分钟一集约300–350卡、4,500–7,000张画",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "中割约200日元/张，原画约2,000–7,000日元/卡（受访者自述），动画职年均227.5万日元，动仕常外包海外",
+    "url": "https://ddnavi.com/serial/612178/a"
+   },
+   {
+    "name": "转描（rotoscoping）",
+    "category": "技法",
+    "what": "逐帧描摹真人实拍画成动画；Fleischer 1915年发明，1917年获专利",
+    "license": "n/a",
+    "open_source": false,
+    "status": "n/a",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "直接描摹容易呆滞；可学其思路：导演自己表演录视频，AI 提取姿态作原画参考，人再夸张修正",
+    "url": "https://en.wikipedia.org/wiki/Rotoscoping"
+   }
+  ],
+  "open_questions": [
+   "本轮共享的网页搜索额度已用尽，以下几项未能二次核实：PatF 峰值约300人、Robin Hood 时期15英尺/周的配额、Klaus 剧组规模（Animation Magazine 页面403）。",
+   "欧美 2D TV 系列每分钟/每集成本缺少可靠的公开一手数据，检索只得到供应商营销页，需要行业报告或制片方披露。",
+   "中割、清线、上色占总工时或成本的确切比例没有找到一手统计。只有一篇2026年日文财经文章的深夜档参考模型（原画约120万、动画约100万、仕上げ约120万日元/集），并非一手数据。",
+   "TV rig 动画师周产量（20–50秒/周）只来自论坛和博客，不是合同或统计数据。",
+   "引擎是否接受导演手绘输入（用平板画原画），还是只做代码绘制？这决定是否需要清线、矢量化和 AI 中割。",
+   "AI 生成背景或上色的版权与伦理边界怎么划？是否全程避免用扩散模型生成像素？",
+   "是否把“每小时导演认可秒数”定为引擎的核心效率指标？“人味”又该怎么量化？"
+  ]
+ },
+ "research:ai-products": {
+  "summary_zh": "2026年底，“AI帮人做2D动画”的工具分三派。一是像素派：可灵、Seedance等视频模型直接“画”出每一帧，画面惊艳，但线条、眼型等细节会悄悄走样，平台还可能说关就关（Sora关停令AI动画长片Critterz错过戛纳）。二是模板派：Vyond等一句话出讲解视频，省事但千篇一律。三是代码/矢量派，离我们最近：Rive、LottieFiles、Jitter、After Effects今年都让AI直接写关键帧或表达式，再由人在编辑器精修；开源HyperFrames（9个月9.8万星）让“写网页即出视频”成为主流；Cascadeur等则走“人摆关键姿势、AI补中间帧”。空白在于：它们几乎都做UI小动画、广告或3D，没人专门服务“人导演的2D叙事短片”——角色表演、手绘质感、镜头连贯、审美可量化。建议不自造渲染器，在HyperFrames上做按情绪检索、可用数字验收的动效词典和2D角色层。",
+  "key_insights": [
+   {
+    "insight": "最直接的竞品分两类：Rive、Lottie Creator、Jitter（闭源，偏UI/品牌动效与交互）和HyperFrames、Rev2D（开源，偏动态图形或角色绑定）。它们共同缺：角色表演与手绘质感、从分镜到成片的导演流程、按情绪组织的审美库，也没见到以审美为目标的量化验收（此为按官方定位归纳）。",
+    "implication": "我们应定位为“导演层”，而不是再做一个编辑器：先做30–60秒、单角色、安静的2D叙事短片管线（意图→分镜→动态分镜→成片），底层复用HyperFrames和Spine兼容格式。",
+    "sources": [
+     "https://rive.app/agents",
+     "https://lottiefiles.com/blog/working-with-lottie-animations/introducing-motion-copilot-on-lottie-creator",
+     "https://jitter.video/ai-manifesto/",
+     "https://github.com/heygen-com/hyperframes",
+     "https://github.com/RevStudio/Rev2D"
+    ]
+   },
+   {
+    "insight": "“agent写动画文件、人在编辑器精修”在2026年已是行业标配：Rive（RML+CLI+MCP）、LottieFiles（托管Creator MCP）、Adobe（本地MCP，AE助手写表达式）、Cascadeur（MCP）先后上线。",
+    "implication": "“能用Claude驱动”已经不是护城河。差异只能来自审美（精选、可量化的动效词汇）和在2D叙事领域做得深。",
+    "sources": [
+     "https://rive.app/docs/editor/ai/mcp",
+     "https://lottiefiles.com/blog/working-with-lottie-animations/your-ai-can-now-control-lottie-creator-heres-what-that-actually-means",
+     "https://techcrunch.com/2026/11/10/adobe-adds-more-ai-to-its-products-and-launches-an-mcp/",
+     "https://cascadeur.com/blog/general/cascadeur-2026-3-mcp-facial-animation-creature-animation"
+    ]
+   },
+   {
+    "insight": "确定性的“代码→视频”渲染已经普及：HyperFrames 2026-03开源，9个月9.8万星，Apache-2.0，几乎每天发版；Remotion有7.9万星，但超过3人的团队要付费授权。",
+    "implication": "渲染层不必自造：以HyperFrames为底（许可最宽，也已在技能栈里），把精力放在渲染之上的动效词汇、角色层和审美验收。",
+    "sources": [
+     "https://github.com/heygen-com/hyperframes",
+     "https://www.remotion.dev/license"
+    ]
+   },
+   {
+    "insight": "“一句话找到动效”目前靠素材库：HyperFrames约450个积木、Remotion Elements、LottieFiles 80万+动画、Jitter按所选情绪生成开场。这些库都按功能分类，没有按情绪和质感精选的体系。",
+    "implication": "AI原生检索应是一本小而精的动效词典：按情绪/意图索引、可调参数、每条都经人审美把关，再用motion-doctor的数字（硬停、冻结、接缝）自动验收。",
+    "sources": [
+     "https://github.com/heygen-com/hyperframes",
+     "https://www.remotion.dev/docs/ai/skills",
+     "https://lottiefiles.com/",
+     "https://help.jitter.video/en/articles/12932981-animate-with-ai-brainstorm"
+    ]
+   },
+   {
+    "insight": "给agent用的2D角色绑定刚起步，规模很小：Rev2D（MIT，单JSON骨骼+确定性无头渲染+MCP，57星）、spine-animation-ai（890星，但为非商用许可）。Spine和Live2D仍是事实标准格式。",
+    "implication": "角色层最难，也最空白：可借鉴Rev2D的validate→render→inspect→fix闭环，保持Spine JSON兼容，不自创孤立格式；也可考虑和Rev2D作者合作。",
+    "sources": [
+     "https://github.com/RevStudio/Rev2D",
+     "https://github.com/GenielabsOpenSource/spine-animation-ai",
+     "https://esotericsoftware.com/spine-purchase"
+    ]
+   },
+   {
+    "insight": "像素派有两个硬伤。一是2D线宽、眼型的漂移没有独立评测，厂商自己的文章也承认会漂。二是平台风险是真的：OpenAI于2026-03-24宣布关停Sora，依赖它的动画长片Critterz因此错过戛纳。",
+    "implication": "坚持自己掌握画面的表示（代码、矢量、笔触参数）：可复现、可精修、没有平台风险。视频模型只作动作参考和预演，不进终稿。",
+    "sources": [
+     "https://www.elser.ai/blog/kling-3-vs-seedance-2-vs-veo-3-1-character-consistency",
+     "https://thenextweb.com/news/critterz-misses-cannes-openai-sora-shutdown",
+     "https://www.axios.com/2026/03/24/openai-discontinue-sora-video-app"
+    ]
+   },
+   {
+    "insight": "行业共识是“人主导、AI干杂活”：Toon Boom Ember的功能可逐项关闭、不拿用户数据训练；Jitter宣言说AI不该夺走方向盘；Cascadeur和Animaj都是人定关键姿势、AI补间；Netflix INKubator也自称artist-led。",
+    "implication": "产品形态应是：导演定意图和关键帧，AI补间、清理、渲染，一切可编辑、可撤销，并写明数据政策。这和用户的理念一致，也是说服专业动画师的关键。",
+    "sources": [
+     "https://toonboom.com/ember",
+     "https://jitter.video/ai-manifesto/",
+     "https://digitalproduction.com/2026/04/09/cascadeur-2026-1-adds-unreal-live-link-filament-rendering-and-ai-root-motion/",
+     "https://senalnews.com/en/content/animaj-unveiled-flipmove-an-artist-led-ai-animation-workflow",
+     "https://www.cartoonbrew.com/artificial-intelligence/netflix-inkubator-artificial-intelligence-animation-studio-260906.html"
+    ]
+   },
+   {
+    "insight": "SaaS的AI功能普遍按积分收费：LottieFiles每月300积分，Rive Voyager每席$20额度，Vyond每次生成800积分。本地CLI/MCP路线用的是用户自己的agent，Rive明确说这不消耗它的积分。",
+    "implication": "走“自带Claude、本地文件为准、不花平台积分”的路线：成本、可控性和数据归属都是相对SaaS的结构性优势。",
+    "sources": [
+     "https://lottiefiles.com/pricing",
+     "https://rive.app/pricing",
+     "https://www.vyond.com/plans"
+    ]
+   },
+   {
+    "insight": "直接生成矢量动画的模型开始出现：OmniLottie（CVPR 2026，MMLottie-2M数据集）和LottieGPT（66万动画）直接输出可编辑的Lottie，而不是像素。",
+    "implication": "中期可用这些数据集评测或微调“文字→矢量动效”的小模型。短期仍以Claude+技能（如text-to-lottie）为主，研究成果的质量还早。",
+    "sources": [
+     "https://arxiv.org/abs/2603.02138",
+     "https://arxiv.org/abs/2604.11792",
+     "https://github.com/OpenVGLab/OmniLottie"
+    ]
+   },
+   {
+    "insight": "国内大厂重押像素派：Seedance 2.5一次可生成30秒4K、可接收50个参考；B站开源了动漫视频模型Index-AniSora（Apache-2.0）。",
+    "implication": "在像素生成上和大厂拼算力没有胜算。“可编辑、可复现、可精修”的代码派正好是差异点，这些模型可以当参考素材来源。",
+    "sources": [
+     "https://the-decoder.com/bytedances-seedance-2-5-breaks-the-30-second-barrier-for-ai-video-generation/",
+     "https://github.com/bilibili/Index-anisora"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "HyperFrames（HeyGen）",
+    "category": "开源代码视频框架/agent技能",
+    "what": "用HTML/JS写画面、确定性渲染成MP4；带约450个积木和agent技能",
+    "license": "Apache-2.0（框架、CLI、技能）；托管Studio有免费版，Pro $25/月",
+    "open_source": true,
+    "status": "v0.10.29（2026-12-09）；GitHub 98k★、9.4k fork；2026-03-10创建，几乎每天发版",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "许可最宽，也已在我们技能栈；偏动态图形与剪辑，不管角色表演和审美，正好给我们留出上层空间",
+    "url": "https://github.com/heygen-com/hyperframes"
+   },
+   {
+    "name": "Rive（Agent / Editor MCP / CLI+RML）",
+    "category": "矢量交互动画编辑器+agent接口",
+    "what": "矢量交互动画编辑器；内置Agent和MCP，CLI+RML文本格式供agent直接写",
+    "license": "编辑器闭源：Free $0/Cadet $9/Voyager $32/Enterprise $120（每席每月）；运行时MIT",
+    "open_source": false,
+    "status": "“Rive for agents”页2026-12-08；Agent已对免费用户限额开放；MCP仅桌面版（Win/Mac）",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "“agent写文本、人在编辑器精修”最完整的范例，MCP能操作骨骼/状态机/数据绑定；但面向App/游戏交互",
+    "url": "https://rive.app/agents"
+   },
+   {
+    "name": "LottieFiles Lottie Creator 2.0（Motion Copilot / Creator MCP）",
+    "category": "Web矢量动效编辑器+AI/MCP",
+    "what": "浏览器Lottie编辑器；Copilot按文字建形状、关键帧、缓动，另有MCP",
+    "license": "闭源SaaS：Individual $19.99、Team $24.99/人/月（年付），每月300/600 AI积分；MCP在beta期免费试用",
+    "open_source": false,
+    "status": "Creator 2.0于2026-07-22发布；Creator MCP 2026-11改为托管；官网称1600万+用户、28万家公司",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "直接竞品：描述动效→可编辑矢量关键帧，先给计划、可撤销；但受Lottie表达力所限，偏UI小动画，按积分计费",
+    "url": "https://lottiefiles.com/blog/working-with-lottie-animations/introducing-motion-copilot-on-lottie-creator"
+   },
+   {
+    "name": "Rev2D",
+    "category": "agent原生2D角色绑定",
+    "what": "Live2D/Spine式2D骨骼：单个JSON、确定性无头渲染、CLI+MCP",
+    "license": "MIT",
+    "open_source": true,
+    "status": "2026-09-25创建，最后提交2026-10-06；57★；README称18个MCP工具、2600+测试",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "与我们理念最近：写→渲染→量化→修的闭环，可互通Spine/Live2D；规模极小、效果未实测，可借鉴或合作",
+    "url": "https://github.com/RevStudio/Rev2D"
+   },
+   {
+    "name": "Remotion + Agent Skills",
+    "category": "React代码视频框架+agent技能",
+    "what": "用React写视频、逐帧渲染；官方14个agent技能覆盖从创建到渲染",
+    "license": "Remotion License（源码可见）：个人及≤3人公司免费；Creators $25/席/月；Automators $0.01/次渲染（$100/月起）",
+    "open_source": false,
+    "status": "v4.0.549（2026-12-07）；78.7k★；skills仓库9k★（2026-01-19创建）",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "生态最成熟、官方技能最全；但超过3人或做自动化SaaS要付费授权，长期当底层不如HyperFrames自由",
+    "url": "https://www.remotion.dev/docs/ai/skills"
+   },
+   {
+    "name": "Adobe After Effects AI Assistant + Creative Cloud MCP",
+    "category": "行业巨头DCC+AI助手/MCP",
+    "what": "AE助手写表达式、搭rig、整理工程；Adobe本地MCP可接AE/PS/AI/PR",
+    "license": "闭源订阅；AE助手公测期免费（有日/周额度）；Animate US$22.99/月（官网未见AI功能）",
+    "open_source": false,
+    "status": "AE助手在IBC 2026（9月）公测，正式版26.5未包含；MCP于2026-11-10在MAX发布",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "分发最强的对手，正让“AI写表达式”成为默认；但闭源、笨重，Firefly混用Kling等像素模型，不以代码为先",
+    "url": "https://www.redsharknews.com/after-effects-ai-assistant-ibc2026"
+   },
+   {
+    "name": "diffusionstudio/lottie（text-to-lottie）",
+    "category": "agent技能：文字→Lottie",
+    "what": "给编码agent的技能：按文字生成Lottie JSON，附实时预览",
+    "license": "MIT",
+    "open_source": true,
+    "status": "2026-06-04创建，最后提交2026-07-25；5.9k★",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "证明“好技能+预览闭环”就能产出可用的矢量动效；质量取决于模型，默认可调参数很少",
+    "url": "https://github.com/diffusionstudio/lottie"
+   },
+   {
+    "name": "Jitter（Jitter AI）",
+    "category": "浏览器动效设计+AI",
+    "what": "浏览器动效工具；AI按所选情绪（如elegant）为静态稿生成开场动画",
+    "license": "闭源SaaS：Free/Pro/Max/Ultra/Enterprise，官方价格页未显示金额（unverified）",
+    "open_source": false,
+    "status": "Jitter AI于2026-05-13发布；AI宣言承诺不用用户作品训练模型",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "“按情绪出动效”和“设计师握方向盘”的定位值得学；未见公开MCP/API，做的仍是产品UI动效",
+    "url": "https://jitter.video/ai-manifesto/"
+   },
+   {
+    "name": "Cascadeur",
+    "category": "3D角色动画：关键姿势+AI补间",
+    "what": "人摆关键姿势，AI补中间帧并保持物理；2026.3加入MCP和文字生成动作等云工具",
+    "license": "闭源：Free（不可商用）/Indie/Pro；AI云工具按积分，具体价格unverified",
+    "open_source": false,
+    "status": "2026.1（04-09）、2026.2（08月，动画层/缓动）、2026.3（MCP；AI云工具测试中）",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "“人定关键帧、AI补间”正是我们要的分工；虽是3D，交互与MCP设计可直接借鉴",
+    "url": "https://cascadeur.com/blog/general/cascadeur-2026-3-mcp-facial-animation-creature-animation"
+   },
+   {
+    "name": "Spine + spine-animation-ai（Genielabs）",
+    "category": "2D骨骼动画标准+Claude技能",
+    "what": "Spine是2D骨骼动画事实标准；此技能让Claude摆部件、建骨骼、生成待机/行走等动作",
+    "license": "Spine：Essential $69/Professional $379/Enterprise $2499+$379/人（年营收≥$50万）；技能为PolyForm NC（禁止商用）",
+    "open_source": false,
+    "status": "技能890★，最后提交2026-08-26，适配Spine 4.2",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "Spine JSON适合作角色层的互通格式；技能是非商用许可不能直接用，SIFT摆件+动画12法则的思路可借鉴",
+    "url": "https://github.com/GenielabsOpenSource/spine-animation-ai"
+   },
+   {
+    "name": "Kling 3.0 / Seedance 2.5 / Index-AniSora（Sora已关停）",
+    "category": "像素派视频生成模型",
+    "what": "直接生成像素视频；Seedance 2.5可出30秒4K，B站AniSora开源",
+    "license": "闭源API/订阅；Index-AniSora权重Apache-2.0；Sora App和API已宣布关停",
+    "open_source": false,
+    "status": "Kling 3.0（2026-02-05）；Seedance 2.5（2026-07-31起上线）；Sora于2026-03-24宣布关停，API定于09-24停止",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "画面惊艳，但2D线宽、眼型会漂且无独立评测，平台还可能下线；只适合作动作参考和预演",
+    "url": "https://thenextweb.com/news/critterz-misses-cannes-openai-sora-shutdown"
+   },
+   {
+    "name": "AI原生动画工作室（Animaj FlipMove / Netflix INKubator / Critterz）",
+    "category": "AI原生动画工作室（市场信号）",
+    "what": "Animaj的FlipMove把导演意见2分钟变成可编辑修订；Netflix自建AI动画工作室",
+    "license": "n/a（内部工具，不对外销售）",
+    "open_source": false,
+    "status": "FlipMove于2026-11-04公布（Ozzy Fox播放2500万+）；INKubator 2026-05曝光；Critterz 2026-05错过戛纳",
+    "quality": 3,
+    "ai_drivable": 1,
+    "verdict": "watch",
+    "note": "资本和大厂押注“少数人+AI做长片”，印证了这个愿景；但都是3D/像素且只供自用，2D代码派还没人占位",
+    "url": "https://senalnews.com/en/content/animaj-unveiled-flipmove-an-artist-led-ai-animation-workflow"
+   },
+   {
+    "name": "Toon Boom Harmony + Ember",
+    "category": "2D影视动画行业标准+AI插件",
+    "what": "Harmony等软件的AI插件：剧本拆解、蒙版、扩图、超分，上色在beta",
+    "license": "闭源订阅；Ember为付费插件，价格未公布",
+    "open_source": false,
+    "status": "Harmony 25.2（2026-03-25）加入Generative Fill；Ember上色处于beta",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "watch",
+    "note": "专业2D动画厂的AI仍只做辅助，且可逐项关闭；这划出了行业的接受边界，“AI真正参与做动画”仍是空白",
+    "url": "https://toonboom.com/ember"
+   },
+   {
+    "name": "OmniLottie / LottieGPT（研究）",
+    "category": "研究：直接生成矢量动画",
+    "what": "把Lottie JSON切成token后微调视觉语言模型，由文字或图片生成可编辑矢量动画",
+    "license": "OmniLottie代码Apache-2.0；LottieGPT许可unverified",
+    "open_source": true,
+    "status": "OmniLottie（CVPR 2026，821★，最后提交2026-03-20）；LottieGPT arXiv 2026-04-13",
+    "quality": 2,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "附带MMLottie-2M、66万动画数据集，可作动效词典的评测和训练素材；生成质量还早",
+    "url": "https://arxiv.org/abs/2603.02138"
+   },
+   {
+    "name": "Blender MCP / After Effects MCP（社区）",
+    "category": "DCC软件MCP桥",
+    "what": "让Claude通过MCP操控Blender（运行bpy）或AE（图层、关键帧、渲染）",
+    "license": "Blender MCP为GPL-3.0；AE社区MCP多为MIT（需AE订阅）",
+    "open_source": true,
+    "status": "Blender MCP 38.1k★（2026-12-08有提交）；AE MCP：kumoproductions 213★、ae-motion 19★",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "Blender的Grease Pencil可作2D手绘层候选（能否经MCP驱动是推断，未验证）；AE社区MCP规模小，且依赖闭源软件",
+    "url": "https://github.com/ahujasid/mcp-for-blender"
+   },
+   {
+    "name": "Hedra / Viggle / Autodesk Flow Studio",
+    "category": "像素派角色动画工具",
+    "what": "用照片/视频驱动角色说话、跳舞，或把真人换成CG角色（Flow Studio）",
+    "license": "闭源：Viggle Pro $7.99/月；Hedra价格unverified；Flow Studio Free/$10/$45/$95每月（2025年价格，第三方来源）",
+    "open_source": false,
+    "status": "Hedra Character-3（2025-03），获a16z $32M；Viggle V4（2026-02，二手来源）；Flow Studio 2026-08加3D编辑器（第三方追踪）",
+    "quality": 3,
+    "ai_drivable": 2,
+    "verdict": "skip",
+    "note": "靠提示或视频驱动、输出像素，TechRadar指出Viggle无法手动微调动作；与人主导、代码驱动正好相反",
+    "url": "https://viggle.ai/pricing"
+   },
+   {
+    "name": "Vyond / Animaker / Steve.ai / Krikey",
+    "category": "模板化AI讲解视频",
+    "what": "输入文本/脚本，套用模板角色自动生成讲解视频（Krikey为3D角色）",
+    "license": "闭源订阅：Vyond Starter $99/月（Go每次800积分）；Animaker $25起；Steve.ai $10起；Krikey Pro $15/月",
+    "open_source": false,
+    "status": "均在运营；Vyond于2026-05-27发布调价说明；Animaker、Steve.ai价格页数字自相矛盾",
+    "quality": 2,
+    "ai_drivable": 2,
+    "verdict": "skip",
+    "note": "量产型、上限低、风格雷同，就是用户说的slop；不是质量层的竞品，可当反面样本",
+    "url": "https://www.vyond.com/plans"
+   },
+   {
+    "name": "Cartoon Animator / CACANi / Cavalry",
+    "category": "未AI化的2D/动效软件",
+    "what": "Cartoon Animator做2D木偶动画；CACANi做笔画级自动补间；Cavalry做程序化动态图形",
+    "license": "Cavalry个人免费（Canva旗下）；CACANi单/团队授权（价格未列）；Cartoon Animator价格unverified",
+    "open_source": false,
+    "status": "Cartoon Animator最新5.2，论坛回复（疑似官方）称暂无CA6计划；CACANi 2.1仅Windows；Cavalry 2.7",
+    "quality": 3,
+    "ai_drivable": 2,
+    "verdict": "skip",
+    "note": "都没有AI/MCP；CACANi的笔画匹配补间、Cavalry的程序化思路可参考，不值得接入",
+    "url": "https://cacani.sg/"
+   }
+  ],
+  "open_questions": [
+   "视频模型在2D线条、平涂上的跨帧和跨镜头漂移没有独立评测，现有说法多为厂商自述。要不要自建一致性指标（线宽方差、色板偏移、轮廓抖动），用数字证明代码派的优势？",
+   "Rive CLI/RML能否逐帧精确地导出长镜头MP4，用于线性叙事短片？它的脚本语言和导出能力未核实。",
+   "Lottie Creator MCP能否操作状态机和表达式、Jitter有没有API/MCP、Jitter的实际价格，都未核实。",
+   "Rev2D的实际效果和作者的维护意愿未知（2026-10-06后没有新提交）。角色层是fork它、找它合作，还是自己做一个兼容Spine的？",
+   "Blender Grease Pencil经MCP驱动能否成为手绘2D层、与DrawKit互补？未验证。",
+   "底层选HyperFrames（Apache-2.0）还是Remotion（≤3人免费）？如果将来对外提供服务，Remotion按渲染次数收费能否接受？",
+   "本轮网页搜索额度已用完，没能覆盖国内AI漫剧工具链（即梦、可灵在2D短剧里的实际用法）以及Spine 4.3、Live2D的AI动向，需要之后补查。",
+   "Adobe Animate官网仍在售、页面上没有AI功能，它的长期路线（会不会停止更新）未核实。"
+  ]
+ },
+ "verify:pipeline": {
+  "corrections": [
+   {
+    "target": "AnimeInbet（key_insights 第6条，手绘线 AI 补帧）",
+    "claim": "AnimeInbet（ICCV 2023，无许可证）",
+    "finding": "仓库确实没有 LICENSE 文件（GitHub API 显示 license=null），但不能简单说成“无许可证”。README 的 License 一节写明：代码仅限非商业用途（Code is released for non-commercial uses only），数据集 ML240 用 CC BY-NC-SA 4.0。仓库最后一次推送在 2024-04-15，此后没有更新。",
+    "corrected": "AnimeInbet（ICCV 2023）：没有标准开源许可证，README 声明代码仅限非商业使用，数据集为 CC BY-NC-SA 4.0；2024-04 后已停更。商用要另找作者授权，只能拿来学思路，不能直接集成进引擎。",
+    "source": "https://github.com/lisiyao21/AnimeInbet"
+   },
+   {
+    "target": "AniDoc（key_insights 第6条；“描线上色”条目）",
+    "claim": "AniDoc（CVPR 2025，Apache-2.0），手绘线可用 AniDoc 参考上色",
+    "finding": "CVPR 2025 属实，代码也确实是 Apache-2.0（yihao-meng/AniDoc 已重定向到 robbyant-research/AniDoc，最后推送 2025-04-15）。但按 README 运行，必须先下载 Stability AI 的 stable-video-diffusion-img2vid-xt 权重。这份权重用的是 Stability AI Community License：商用要先向 Stability 登记，年收入超过100万美元时许可自动终止，须另行申请企业许可。AniDoc 自己的 UNet/ControlNet 权重在 Hugging Face 上标的是 MIT。",
+    "corrected": "AniDoc（CVPR 2025）：代码 Apache-2.0，自有权重 MIT，但运行离不开 SVD 权重（Stability AI Community License：商用需登记，年收入超过100万美元须申请企业许可）。整条管线不是纯 Apache-2.0。",
+    "source": "https://github.com/robbyant-research/AniDoc ; https://huggingface.co/stabilityai/stable-video-diffusion-img2vid/blob/main/LICENSE.md"
+   },
+   {
+    "target": "“有限动画”条目（A Charlie Brown Christmas）",
+    "claim": "《A Charlie Brown Christmas》仅用7.6万美元、4个月做出30分钟",
+    "finding": "这句话沿用的是 Wikipedia“Limited animation”条目的说法。该片的专门条目写得更细：CBS 给的预算是7.6万美元，但超支2万美元（信息框写 $76,000–96,000）；整个制作周期约6个月，动画在最后4个月里完成；片长25分钟，用来填30分钟的电视时段。",
+    "corrected": "预算7.6万美元，实际花了约9.6万美元（超支2万）；整个制作约6个月，其中动画约4个月；成片约25分钟（30分钟电视时段）。",
+    "source": "https://en.wikipedia.org/wiki/A_Charlie_Brown_Christmas"
+   },
+   {
+    "target": "“骨骼绑定/剪纸动画”条目（另涉 key_insights 第1条中 TV 的周产量）",
+    "claim": "TV 约30秒/周，长片约5秒/周；rig 前期贵（Floyd County 打磨3年）（条目链接是 Toon Boom 页面）",
+    "finding": "Toon Boom 页面只能证实一件事：Floyd County 为长片《America: The Motion Picture》打磨 Harmony 的 Master Controller rig 用了3年。页面上没有任何周产量数字。30秒和5秒出自 Bucks Animation Blog（2022-04-21），原文说的是一般 TV 动画每周“最多可达”（as much as）30秒、高端长片“约5秒甚至更少”，没有专指 rig 流程，也没有给出处。",
+    "corrected": "TV 动画师每周“最多约30秒”，这是博客的经验说法，不是 rig 流程的专门统计；高端长片约每周5秒或更少。Floyd County 的“打磨3年”指的是长片《America: The Motion Picture》的 rig。",
+    "source": "https://bucksanimation.blogspot.com/2022/04/how-many-seconds-per-week.html ; https://www.toonboom.com/?p=14199"
+   },
+   {
+    "target": "“日本动画流程”条目（单价的出处）",
+    "claim": "中割约200日元/张，原画约2,000–7,000日元/卡（受访者自述）——条目链接是 ddnavi",
+    "finding": "ddnavi 那篇文章（2020-04-24，《アニメーターの仕事がわかる本》连载）只给出每集约300–350卡、4,500–7,000张画，没有任何单价。单价其实来自 JAniCA《アニメーション制作者実態調査2026》的自由回答栏，原话如“動画で言えば、一枚単価200円などが当たり前”“LO2500円から6000円、原画2000円から6000円”“仮に7000円の単価で…”。数字本身站得住，但出处标错了，而且只是个别受访者的自述，不是统计均值。",
+    "corrected": "单价应注明出自 JAniCA 2026 报告的自由回答（个别受访者自述）；ddnavi 只能支撑卡数和张数。",
+    "source": "https://www.janica.jp/survey/survey2026Report.pdf ; https://ddnavi.com/serial/612178/a"
+   }
+  ],
+  "confirmed": [
+   "Deja 博客：1966年末《森林王子》期间，Ollie Johnston 每周“略超15英尺”（约10秒），Milt Kahl 平均“略少于9英尺”（约6秒），作者回复确认含已通过的粗中割",
+   "1938-03-11 Dave Hand 备忘录：动画师周产10–35英尺，Norm Ferguson 35英尺最高",
+   "Bucks 博客：高端长片约5秒/周，TV 最多约30秒/周",
+   "ddnavi：24分钟一集约300–350卡、4,500–7,000张画",
+   "JAniCA 2026 报告存在（调查期2025-10-06至12-10，PDF 生成于2026-04-06）：回答数983，动画职平均年收入227.5万日元（n=60），导演733.8万日元（n=38），自由回答多次提到海外动仕",
+   "Trigger 常务舛本和也：2016年前后每集1,000–1,500万日元，2025年约2,500–4,000万日元，属个人所感（ねとらぼ 2026-11-22，引自 AJA《アニメ産業レポート2025》）",
+   "《狮子王》：4,500万美元、88分钟、600多名艺术家、动画师和技术人员；CAPS 用于上色、光效和粒子",
+   "《公主与青蛙》：1.05亿美元、97分钟；以 Toon Boom Harmony 为主，加插件实现脸颊阴影、烟雾等 CAPS 式效果",
+   "《Klaus》：4,000万美元、97分钟；SIGGRAPH 博客（2019-12-12）证实不靠着色器，光影和质感层由美术手绘，再动画化以跟随角色",
+   "每分钟成本约41万（Klaus）、51万（Lion King）、108万美元（PatF），与“41–108万”一致",
+   "赛璐珞由 Hurd 与 Bray 于1914年发明；《101忠狗》（1961）是首部全片用静电复印的长片；CAPS 1989年首用于《小美人鱼》彩虹镜头，1990年《救难小英雄澳洲历险记》全片使用；Hanna-Barbera 数字上色比手工节省5:1",
+   "Disney 多层摄影机最多7层，最多约12名技师操作，后被 CAPS 的数字多层摄影取代",
+   "东映2025-05-16 财报资料列出分镜、上色、中割、背景；澄清称前三项目前未用，背景是与 PFN 在2021年推出的 Scenify 的案例；Scenify 把照片转成背景，前处理时间约降至1/6（2021年短片 URVAN）",
+   "ToonCrafter：SIGGRAPH Asia 2024 期刊轨（ACM TOG），代码和 HF 权重都是 Apache-2.0，README 自称“success rate is not guaranteed”，最后推送2025-03",
+   "论文与会议对应正确：AnimeInbet 为 ICCV 2023，BasicPBC 为 CVPR 2024，AniDoc 为 CVPR 2025（CVF 开放获取页）",
+   "拍二即每秒12张；摄影表每行代表一帧，记录动作、对白音素、动画层和镜头指示",
+   "Wikipedia 称拖影帧由 Tex Avery、Chuck Jones 于1930–40年代在华纳定型",
+   "Sakugabooru 2019：夏季35部新番几乎每集都设第二原画，人数常多于第一原画；layout 是“动画真正诞生的画”",
+   "Rhubarb：README 说 A–F 六个基本嘴型源自 Hanna-Barbera，已成事实标准；v1.14.0 发布于2025-04-03；MIT 许可，可商用；2026-12-05 仍有提交",
+   "Floyd County 为《America: The Motion Picture》打磨 Harmony rig 用了3年",
+   "转描由 Fleischer 于1915年发明，专利 US1242674 于1917-10-09授予",
+   "动画十二法则出自 Johnston 与 Thomas 1981年的《The Illusion of Life》"
+  ],
+  "notes": "共核查约30条说法，大多来自一手来源：GitHub API 与各仓库 README、HF 模型卡与 LICENSE、JAniCA 2026 报告 PDF 原文（已提取文字检索）、Wikipedia、SIGGRAPH 博客、ねとらぼ、ddnavi、Sakugabooru、Toon Boom。报告里的主要数字基本属实。真正需要改的有5处：两处是许可证表述（AnimeInbet、AniDoc），一处是数字（A Charlie Brown Christmas），两处是出处标错。\n\n另有几点补充，没有列为更正：\n（1）Rhubarb 2026-12 的提交（2026-12-05）在 feature/codebase-modernization 分支上；master 自 v1.14.0（2025-04-03）以来没有新提交，也没有新版本。\n（2）BasicPBC 用 S-Lab License 1.0，仅限非商业，最后推送 2025-06。报告没有写它的许可证，但对引擎商用有影响。\n（3）JAniCA 的收入均值来自较小的分组（动画 n=60、导演 n=38；收入题有效 n=881）。报告本身也注明，2023 与 2026 两次调查的条件不同。\n（4）“每分钟成本相差一到两个数量级”：按 2,500–4,000万日元/集、约150日元兑1美元粗算，日本 TV 约每分钟0.7–1.2万美元，长片约41–108万美元/分钟，差约35–150倍，更接近两个数量级。\n（5）CVF 页面直接抓取返回403，改用搜索结果和 HKUST 门户确认了 AniDoc 的会议信息。\n（6）“DrawKit”指什么无法确认，未核查。"
+ },
+ "verify:ai-products": {
+  "corrections": [
+   {
+    "target": "像素派条目（Kling 3.0 / Seedance 2.5 / Index-AniSora）及洞察10",
+    "claim": "可灵当前版本是 Kling 3.0（2026-02-05）；“单次 30 秒”被写成 Seedance 2.5 的领先能力",
+    "finding": "Kling 3.0 的发布日期没错，但这个版本已经过时。可灵 2026-09-28 先向 Ultra 年费用户开放 Kling 4.0 Flash，10-15 正式发布 Kling 4.0。官网写明：单次原生生成 3–30 秒；最多 15 个参考素材和 10 个关键帧；可延长到 2 分钟。1080p/4K 在官网标为“即将推出”，但页面前后说法不一。所以“单次 30 秒”不是 Seedance 独有。",
+    "corrected": "像素派改为“Kling 4.0（2026-10-15 正式发布；单次最长 30 秒；15 个参考 + 10 个关键帧）/ Seedance 2.5 / Index-AniSora”。洞察10 应写成两家都已做到单次 30 秒。",
+    "source": "https://bernama.com/en/press/news.php?id=2622471 ; https://kling.ai/feature/kling-4-ai-video-generation"
+   },
+   {
+    "target": "Seedance 2.5（洞察10、像素派条目）",
+    "claim": "Seedance 2.5 一次可生成 30 秒 4K；2026-07-31 起上线",
+    "finding": "“30 秒”和“最多 50 个参考”属实：30 张图 + 10 段视频 + 10 段音频，另有 180 秒长视频 beta。“4K”没有得到证实。CineD（2026-07-21）说，发布会上的“原生 4K/10-bit”说的是 Seedance 2.0，字节没有单独公布 2.5 的分辨率上限。Kittl 的评测说，API 文档写的原生输出是 480p/720p，1080p 以上属于平台档位或超分，只有即梦付费版在宣传 4K。上线时间也对不上：CineD 07-21 已报道 API 公开，Kittl 说 07-31 才登陆即梦和豆包。",
+    "corrected": "Seedance 2.5：单次 30 秒，最多 50 个参考；官方未公布原生分辨率（API 原生为 480p/720p）。“4K”是 2.0 的能力或平台的超分档。API 约 7 月下旬开放，07-31 上线即梦和豆包。",
+    "source": "https://www.cined.com/bytedance-seedance-2-5-api-goes-live-30-second-single-shot-clips-50-reference-inputs-and-3d-camera-blockouts/ ; https://www.kittl.com/blogs/kittl-review-seedance-2-5-hd/"
+   },
+   {
+    "target": "Jitter（Jitter AI）、洞察2、待解问题3",
+    "claim": "Jitter 未见公开的 MCP/API（ai_drivable=2）；“Jitter 有没有 API/MCP”尚未核实",
+    "finding": "Jitter 已有官方 MCP。Claude 连接器目录收录了它：标注“Made by Jitter”，带 Anthropic 认证，2026 年 10 月上架。服务地址是 https://mcp.jitter.video/ 。我实测访问返回 401，并公开了 OAuth 权限范围 files:read/write、team-libraries:read/write。工具包括 create_file、list_files、screenshotNode、get_export_url，Claude 可以新建、编辑 Jitter 文件并截图预览。",
+    "corrected": "Jitter 有官方远程 MCP（2026-10 上线），agent 能直接新建和修改动效文件。ai_drivable 应上调到约 4。洞察2 的“agent 写动画、人精修”名单应加上 Jitter。待解问题中的“Jitter 有无 MCP”已有答案。",
+    "source": "https://claude.com/marketplace/connectors/jitter"
+   },
+   {
+    "target": "OmniLottie / LottieGPT（研究）及洞察9",
+    "claim": "LottieGPT 的许可标为 unverified；整个条目标为 open_source=true；MMLottie-2M 和 66 万动画数据集可用于动效词典的评测和训练，也可拿来微调小模型",
+    "finding": "LottieGPT 也被 CVPR 2026 接收。但它的 GitHub 仓库只有 README（40★）；README 的待办清单里，推理代码、模型权重、训练代码都还没勾选。2026-06 只在 Hugging Face 发布了 LottieAnimation-660K 和 LottieSVG-10M 两个数据集，许可是 CC BY-NC-SA 4.0，仅限学术和非商用。OmniLottie 的代码确实是 Apache-2.0，但它的 MMLottie-2M 数据集在 HF 上同样是 CC BY-NC-SA 4.0，权重没有标注许可。",
+    "corrected": "OmniLottie 是开源的（代码 Apache-2.0，权重已发布）。LottieGPT 只开放了数据集，不算开源模型。两套数据集都是“非商用 + 相同方式共享”许可：可以做内部研究和评测，但用它们微调的模型如果商用，有许可风险，洞察9 的“中期微调”路线需要先过许可这一关。",
+    "source": "https://github.com/yisuanwang/LottieGPT ; https://huggingface.co/datasets/OmniLottie/MMLottie-2M"
+   },
+   {
+    "target": "Toon Boom Harmony + Ember",
+    "claim": "Ember 是付费插件，价格未公布",
+    "finding": "Toon Boom 官方文档写明：Ember 需要许可，但“免费的 Ember 许可随 Harmony 订阅附带”；不是订阅用户的，可以发邮件申请免费的 Ember 许可。实际调用 AI 功能要扣 Ember 积分（软件里有 Show Ember Credits）。没查到积分价格。",
+    "corrected": "Ember 许可免费（Harmony 订阅自带，非订阅用户可申请），按 Ember 积分计费使用，积分价格未公布。",
+    "source": "https://docs.toonboom.com/help/harmony-25/premium/release-notes/harmony/harmony-25-1-release-notes.html ; https://docs.toonboom.com/help/harmony-25/premium/getting-started/ai.html"
+   },
+   {
+    "target": "Adobe After Effects AI Assistant",
+    "claim": "AE 助手在 IBC 2026（9 月）开始公测",
+    "finding": "Adobe 社区的官方公告（高级产品经理 Catie Bass，2026-08-06）已宣布：After Effects (Beta) build 7 及以上可以用 AI Assistant，暂时生成不扣积分。9 月的 IBC 2026 只是现场演示，不是公测起点（RedShark 2026-09-18 的报道也说当时已在公测）。",
+    "corrected": "AE AI 助手 2026-08-06 起在 After Effects (Beta) 公测，9 月在 IBC 2026 做了演示。",
+    "source": "https://community.adobe.com/announcements-532/new-in-after-effects-beta-after-effects-ai-assistant-1635658"
+   },
+   {
+    "target": "Cartoon Animator / CACANi / Cavalry",
+    "claim": "Cartoon Animator 最新版本是 5.2",
+    "finding": "Reallusion 官方产品页把“Puppet Stage and Live Camera System”标为“5.3 NEW”（5.2 的 Motion Pilot 另有标注），说明已经发布了 5.3。页面仍然没有提到 AI。",
+    "corrected": "Cartoon Animator 最新至少是 5.3；仍未见 AI/MCP 功能。",
+    "source": "https://www.reallusion.com/cartoon-animator/"
+   }
+  ],
+  "confirmed": [
+   "HyperFrames：Apache-2.0；98.1k★、9.4k fork；2026-03-10 创建；约 450 个积木；Studio 有免费版，Pro $25/月；几乎每天发版（今天 12-10 已发 v0.10.30）",
+   "Remotion 许可：个人及 ≤3 人公司免费；Creators $25/席/月；Automators $0.01/次渲染、$100/月起（Enterprise $500/月起）",
+   "Remotion：78.7k★；v4.0.549（2026-12-07）；skills 仓库 9.1k★，2026-01-19 创建，正好 14 个技能",
+   "Rive 价格：Free $0 / Cadet $9 / Voyager $32 / Enterprise $120；Voyager 每席 $20 AI 额度；官方说自带 agent 不消耗积分",
+   "Rive：运行时 MIT；MCP 仅限 Win/Mac 桌面版；agents 页日期 2026-12-08；CLI+RML 属实；Free/Cadet 可用 Agent 预览版",
+   "LottieFiles：Individual $19.99、Team $24.99（年付），每月 300/600 积分；MCP 在 beta 期免费试用；1600 万+用户、28 万家公司；80 万+动画",
+   "Lottie Creator 2.0 约 2026-07-22 发布；Creator MCP 于 2026-11 改为托管（远程 URL）",
+   "Rev2D：MIT；57★；2026-09-25 创建，最后提交 10-06；README 写 18 个 MCP 工具、2600+ 测试（仓库简介写 16 个）；可与 Spine/Live2D 互导",
+   "diffusionstudio/lottie：MIT；5.9k★；2026-06-04 创建；最后提交 07-25",
+   "spine-animation-ai：PolyForm Noncommercial 1.0.0；890★；最后提交 2026-08-26",
+   "Spine 价格 $69 / $379 / $2499+$379 每人；年营收 ≥$50 万须买 Enterprise",
+   "OmniLottie：arXiv 2603.02138；CVPR 2026；代码 Apache-2.0；821★；最后提交 2026-03-20",
+   "LottieGPT：arXiv 2604.11792（2026-04-13），66 万条动画",
+   "Sora：2026-03-24 宣布关停；App 已于 04-26、API 已于 09-24 停止服务",
+   "Critterz：据 Bloomberg，因 Sora 关停错过戛纳首映，正在找新的 AI 合作方，计划明年一季度上映",
+   "Adobe 本地 MCP（Illustrator/Photoshop/After Effects/Premiere）于 2026-11-10 在 MAX（迈阿密）发布；Firefly 接入了 Kling 等第三方模型",
+   "AE 助手能写表达式、搭 rig、整理工程；公测期生成暂不扣积分（有日/周上限）",
+   "Adobe Animate 售价 US$22.99/月，官网没有 AI 功能",
+   "Kling 3.0 发布日期 2026-02-05 无误",
+   "Seedance 2.5 单次 30 秒、最多 50 个参考",
+   "Index-AniSora：代码和权重均为 Apache-2.0",
+   "Animaj FlipMove：2026-11-04 公布；2 分钟把导演意见变成可编辑的 3D 修订；Ozzy Fox 播放 2500 万+",
+   "Netflix INKubator：Cartoon Brew 2026-05-15 曝光，Netflix 自称 artist-led",
+   "Toon Boom：Harmony 25.2（2026-03-25，build 24991）加入 AI Generative Fill；Ember 功能可逐项开关；服务商不存数据、不用于训练；上色功能在 beta",
+   "Jitter AI 2026-05-13 发布；宣言承诺不用用户作品训练、AI 不夺方向盘；价格页不显示金额",
+   "Cascadeur 2026.3：MCP（以 Claude Code 为例）；AI 云工具在测试期，按积分计费；2026.2 加入动画层和缓动",
+   "Blender MCP：GPL-3.0；38.1k★；12-08 有推送（仓库已改名为 mcp-for-blender）",
+   "AE 社区 MCP：kumoproductions/mcp-aftereffects（MIT，215★）、dha-aa/ae-motion（MIT，19★）",
+   "Hedra：2025-05 获 a16z 领投的 $32M A 轮",
+   "Viggle Pro $7.99/月",
+   "Vyond Starter 月付 $99（年付折合 $58/月）；Vyond Go 每次生成 800 积分",
+   "Cavalry：2026-02 被 Canva 收购，2026-04 起个人免费（可商用），版本 2.7",
+   "CACANi：仅支持 Windows，最新 2.1"
+  ],
+  "notes": "一、对决策影响最大的几处问题。\n1. 像素派信息过时：Kling 4.0 已于 2026-10-15 正式发布，单次 30 秒；Seedance 2.5 的“4K”没有得到证实。\n2. Jitter 已有官方 MCP（2026-10），洞察2 和待解问题3 要改。\n3. OmniLottie 的 MMLottie-2M 和 LottieGPT 的数据集都是 CC BY-NC-SA 4.0 非商用许可；LottieGPT 还没放出代码和权重。“拿这些数据集微调小模型”的路线要先过许可这一关。\n4. Toon Boom Ember 许可随 Harmony 订阅免费附带，按积分计费，不是报告说的付费插件。\n其余两处是小问题：AE 助手的公测起点（08-06，不是 9 月 IBC）、Cartoon Animator 版本（已有 5.3）。\n\n二、价格要注意的地方。\n- Spine 官网现在显示的 $69/$379 是折扣价，原价 $99/$449 带删除线。按原价做预算更稳妥。\n- Viggle Pro $7.99 也是折扣价，原价 $9.99。\n\n三、核查方法。仓库信息用 gh API 直接查了 GitHub（星数、许可、创建时间、最后提交、发版），模型和数据集许可用 Hugging Face API 查，其余尽量看官方页面或一手报道。本轮网页搜索额度中途用完，之后只直接抓取已知的官方页面，没有再搜索。\n\n四、没能核实的内容（不算错误，结论里请保持谨慎）。\n- AE 正式版 26.5 是否包含 AI 助手：Adobe 帮助页返回 403，查不到。\n- Vyond 2026-05-27 的调价说明。\n- Hedra、Flow Studio、Krikey、Animaker、Steve.ai 的价格。\n- Viggle V4 的日期，以及 Cascadeur 2026.1/2026.2 的具体日期。\n- Cavalry 是否已有原生 MCP：一个第三方目录说有，没查到官方文档；如果属实，报告中“三款软件都没有 AI/MCP”对 Cavalry 就不成立。\n- Adobe Animate 的长期路线：我依稀记得 2026 年 2 月有过 Adobe 宣布停止 Animate、随后撤回改为维护模式的报道，但这次没能核实，只能当作待查线索。官方产品页目前仍写着会持续更新。\n\n五、其他小差异。\n- HyperFrames 今天（12-10）已发 v0.10.30。\n- kumoproductions 的 AE MCP 现为 215★（报告写 213）。\n- Critterz：The Next Web 说 Sora 关停只是“部分原因”，Bloomberg 则直接说是因为 Sora 关停；报告的说法可以接受。"
+ },
+ "research:fx-look": {
+  "summary_zh": "一部动画看起来“像人做的”，靠的不是更平滑、更逼真，而是有意的取舍：一张画常停两三帧（一拍二、一拍三），每次重描的线条都略有不同（线条“沸腾”），用画出来的残影和冲击帧代替真实的运动模糊，明暗只分两三阶，每场主光方向统一。“AI 味”恰好相反：处处光滑、过饱和、塑料光泽、光源不统一；视频还会逐帧闪烁，脸慢慢变样。好消息是，这些手艺几乎都能写成代码。形体本身就是代码，可以算出法线和轮廓光，做出《Klaus》式的 2D 体积感。特效先设计轮廓，再用噪声驱动边缘。日本动画叫“撮影”的合成工序（辉光、胶片晕光、颗粒、纸纹、多层视差、镜头抖动）都可以写成“时间 t + 随机种子”的纯函数，每帧都能复现。推荐的技术栈：无头浏览器逐帧渲染（HyperFrames）+ PixiJS v8（用 WebGL2，WebGPU 先观望）+ 自写 GLSL 撮影滤镜 + Paper Shaders 纹理 + perfect-freehand/DrawKit 线条 + spectral.js 颜料混色；质检加上 Netflix CAMBI 测色带。注意：lygia、Shadertoy 默认许可和 Mixbox 都限制商用。",
+  "key_insights": [
+   {
+    "insight": "手工感首先来自“有意的时间”：一拍二/一拍三、停格、混合帧数和刻意的不规则。AI 补帧到 60fps 会把冲击力和节奏抹平。",
+    "implication": "时间模型默认用“分层摄影表”：每层单独设 on 1s/2s/3s 和 hold，先量化 t 再求值；特效循环用不等长的帧数；永远不自动补帧。",
+    "sources": [
+     "https://gigazine.net/gsc_news/en/20111019_anime_effect_cedec2011",
+     "https://creativebloq.com/features/how-into-the-spider-verse-got-its-mind-blowing-look",
+     "https://www.avclub.com/ai-brained-sickos-who-upscale-anime-to-60-fps-need-to-be-stopped"
+    ]
+   },
+   {
+    "insight": "风格化作品常用“画出来的等价物”替代物理效果：《蜘蛛侠：平行宇宙》不用运动模糊和柔光，改用残影和点阵；《狼行者》保留构线，用套色错位代替数字景深和色差；日本动画用一闪而过的高对比冲击帧表现力量。",
+    "implication": "后期库先提供手绘等价物：残影、拖影帧、套色错位、点阵光、保留草稿线、冲击帧。物理 bloom 和运动模糊默认关闭，导演点名时才开。",
+    "sources": [
+     "https://creativebloq.com/features/how-into-the-spider-verse-got-its-mind-blowing-look",
+     "https://blog.frame.io/2021/05/03/made-in-frame-wolfwalkers/",
+     "https://knowyourmeme.com/memes/cultures/impact-frames"
+    ]
+   },
+   {
+    "insight": "可观测的“AI 味”：蜡质或塑料光泽、过饱和、过分完美、脸和背景的光照不一致。视频里还有逐帧闪烁和主体漂移，VBench 专门量化了这两项。",
+    "implication": "QA 增设“反 AI 清单”：每场一个有动机的主光（取自色彩脚本）、饱和度预算、按种子生成的有意不完美。代码保证不出现非故意的闪烁，但保留故意的 boil。",
+    "sources": [
+     "https://insight.kellogg.northwestern.edu/article/ai-photos-identification",
+     "https://arxiv.org/abs/2406.08651",
+     "https://openaccess.thecvf.com/content/CVPR2024/papers/Huang_VBench_Comprehensive_Benchmark_Suite_for_Video_Generative_Models_CVPR_2024_paper.pdf"
+    ]
+   },
+   {
+    "insight": "《Klaus》的 2D 体积光来自 Les Films du Poisson Rouge 的 KLaS：从矢量或位图线稿推导追踪，让光影和 MOE 纹理贴着运动中的手绘形体，GPU 实时运行。学术上，Lumo 和 Ink-and-Ray 也是从线稿推出法线或浅浮雕来做光照。",
+    "implication": "我们的形体本来就是代码（路径/SDF），可以直接解析出法线、膨胀体积、轮廓光和自阴影，而且天然逐帧一致。这应当是引擎的核心光影模块。",
+    "sources": [
+     "https://80.lv/articles/klaus-look-development-simulating-3d-effects-in-2d/",
+     "https://3dvf.com/klaus-decouvrez-les-outils-utilises-par-les-artistes-pour-donner-vie-au-film/",
+     "https://isgwww.cs.uni-magdeburg.de/~stefans/npr/entry-Johnston-2002-LIC.html",
+     "https://users.cs.utah.edu/~ladislav/sykora14ink/sykora14ink.html"
+    ]
+   },
+   {
+    "insight": "日本动画的“撮影”是一道独立工序：含轮廓光的三点布光在原画阶段就规划好，并与背景匹配；之后再做线宽处理和质感，撮影始终服务于动画师的意图。",
+    "implication": "管线分成“作画层”和“撮影层”。撮影层做成可命名、可调参的处理图（透过光、辉光、纸纹、按世界分色），导演用一句话调用，AI 负责调参。",
+    "sources": [
+     "https://realsound.jp/movie/2020/12/post-677025_4.html",
+     "https://gigazine.net/news/20251111-troyca-anime-shot-machiasobi29/"
+    ]
+   },
+   {
+    "insight": "手绘特效的法则：轮廓优先于质感；宽窄和振幅要大幅变化；可以从目标形状反推着画；烟的明暗比约 7:3；避免粒子结块和过细的纹理。Gilland 强调要理解能量，而不是随意挪动好看的形状。",
+    "implication": "特效 = 设计过的 SDF 轮廓 + 噪声驱动的边缘 + 2–3 阶色调 + 一拍二，而不是物理粒子模拟。流动用 curl/flow noise，因为速度场无散度，粒子不会聚堆。",
+    "sources": [
+     "https://gigazine.net/gsc_news/en/20111019_anime_effect_cedec2011",
+     "https://cgworld.jp/feature/201611-cgw219t2-tips.html",
+     "https://history.siggraph.org/?p=115355",
+     "https://www.oreilly.com/library/view/elemental-magic/9780240811635/000_9781136137259_chapter5.html"
+    ]
+   },
+   {
+    "insight": "风格化渲染有一个根本取舍：保住 2D 平面感，还是跟随物体运动。屏幕空间纹理偏向前者，物体空间纹理偏向后者（Bénard 等 2011 年综述）。",
+    "implication": "纸纹和颗粒放在屏幕空间，按一拍二换种子，就成了 boil；笔触纹理沿笔画参数化。这样画面既平又活。",
+    "sources": [
+     "https://diglib.eg.org/handle/10.1111/v30i8pp2367-2386"
+    ]
+   },
+   {
+    "insight": "确定性是工程纪律：Remotion 要求用 random(seed) 取代 Math.random，因为多个实例在并行渲染；HyperFrames 逐帧 seek 并用 golden 基线做回归；Paper Shaders 用 frame 参数定帧。",
+    "implication": "所有特效统一签名为 f(t, seed, params)；有状态的模拟从 t0 按固定步长重放并缓存；每次渲染都存帧哈希做回归。跨机器的 GPU 差异要实测。",
+    "sources": [
+     "https://www.remotion.dev/docs/using-randomness",
+     "https://github.com/heygen-com/hyperframes",
+     "https://shaders.paper.design/llms.txt"
+    ]
+   },
+   {
+    "insight": "许可证陷阱很多：lygia 用 Prosperity 许可（商用只有 30 天试用）加 Patron 许可；Shadertoy 默认 CC BY-NC-SA 3.0；Mixbox 是 CC BY-NC 4.0；iq 文章里的代码片段是 MIT，但着色器艺术作品受保护。",
+    "implication": "依赖只用白名单许可：MIT、Apache、BSD、Zlib、ISC。lygia 和 Shadertoy 只学思路，按论文原理重写；商用前评估是否赞助 lygia 换取 Patron 许可。",
+    "sources": [
+     "https://raw.githubusercontent.com/patriciogonzalezvivo/lygia/main/LICENSE.md",
+     "https://godotshaders.com/license/",
+     "https://scrtwpns.com/mixbox",
+     "https://iquilezles.org/articles/"
+    ]
+   },
+   {
+    "insight": "平静的渐变最怕色带：Netflix 开源的 CAMBI 可以量化色带（约 5 分开始让人不适，24 分不可看）。颗粒很难压缩，Netflix 2025 年起在编码前去掉颗粒，播放时用 AV1 FGS 重建，1080p 以上平均省 36% 码率。",
+    "implication": "motion-doctor 加入 CAMBI 检测；最后一道工序加按种子生成的抖动或细颗粒来压色带。颗粒强度要控制，平台二次压缩后的效果需实测。",
+    "sources": [
+     "https://github.com/Netflix/vmaf/blob/master/resource/doc/cambi.md",
+     "https://ibc.org/content-management/news/netflix-rolls-out-av1-film-grain-synthesis-for-classic-movies/22018"
+    ]
+   },
+   {
+    "insight": "镜头语言可以公式化：多平面摄影机让远处的层移动得更慢，形成视差（Disney 1937 年《老磨坊》）。镜头抖动常用 trauma 的幂乘以噪声，再随时间衰减（Eiserloh，GDC 2016；实现细节来自 Bevy 示例等二手资料）。",
+    "implication": "相机模块：用层深 z 推出视差和分层景深模糊；抖动由种子噪声驱动，导演说一句“轻微后坐”就能调用。两者都是 t 的纯函数。",
+    "sources": [
+     "https://en.wikipedia.org/wiki/Multiplane_camera",
+     "https://gdcvault.com/play/1023146/Math-for-Game-Programmers-Juicing",
+     "https://bevy.org/examples/camera/2d-screen-shake/"
+    ]
+   },
+   {
+    "insight": "胶片质感有物理依据：强光穿过乳剂后被片基反射回红感层，形成红色晕光（halation）；颗粒可以用布尔模型做蒙特卡洛渲染（Newson 等，IPOL 2017）。",
+    "implication": "撮影层内置“胶片”预设：在线性光中提取高光 → 偏红的晕光 → 单色颗粒。强度要克制，上限是 iPhone 11 那种干净感。",
+    "sources": [
+     "https://en.wikipedia.org/wiki/Halation",
+     "https://www.ipol.im/pub/art/2017/192/article.pdf"
+    ]
+   },
+   {
+    "insight": "W3C Compositing Level 1 给出了 screen、soft-light 等混合模式公式，并规定用非预乘的颜色值计算，但我们读到的正文没有写明是在线性光还是 sRGB 值上运算。",
+    "implication": "撮影滤镜自己掌控色彩空间：光类叠加（辉光、透过光）在线性光里做；平面设计式的混合沿用 sRGB 公式，避免不同浏览器之间的差异。",
+    "sources": [
+     "https://www.w3.org/TR/compositing-1/"
+    ]
+   },
+   {
+    "insight": "离线渲染栈的现状：PixiJS 同时有 WebGL 和 WebGPU 渲染器。Remotion 建议本机渲染 WebGL 用 --gl=angle，没有 GPU 时用 swangle（软件渲染，较慢）。Node 端的 Dawn WebGPU 能渲染到纹理再回读像素，但仍是 0.x。headless-gl v10 RC 加入了 WebGL2，但还没通过一致性测试。",
+    "implication": "生产路径推荐无头 Chrome（HyperFrames）+ PixiJS v8 WebGL2。WebGPU 和 Node 原生后端列入观察，skia-canvas 用于静帧和 PDF/SVG 导出。",
+    "sources": [
+     "https://github.com/pixijs/pixijs",
+     "https://www.remotion.dev/docs/gl-options",
+     "https://github.com/dawn-gpu/node-webgpu",
+     "https://github.com/stackgl/headless-gl",
+     "https://github.com/samizdatco/skia-canvas"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "PixiJS v8 + pixi-filters v6",
+    "category": "渲染/合成",
+    "what": "2D WebGL/WebGPU 渲染器，加 37 个社区滤镜（辉光、Godray、老胶片、运动模糊等）",
+    "license": "MIT（两者）",
+    "open_source": true,
+    "status": "pixi.js v8.23.0（2026-11-11），49k★；pixi-filters v6.1.5（2025-11-29），仓库 2026-12-09 仍有提交",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "作为撮影层的底座，自写的 GLSL 滤镜可接入；现成滤镜偏通用，须按色彩脚本调参，以免出现“滤镜味”。",
+    "url": "https://github.com/pixijs/filters"
+   },
+   {
+    "name": "HyperFrames",
+    "category": "离线渲染",
+    "what": "把 HTML/WebGL 合成逐帧 seek 截图，再用 FFmpeg 编成 MP4",
+    "license": "Apache-2.0",
+    "open_source": true,
+    "status": "v0.10.30（2026-12-10），98k★，非常活跃",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "README 承诺同样的输入得到同样的帧，并有 golden 基线；没有商用门槛（Remotion 超过 3 人的公司要付费）。",
+    "url": "https://github.com/heygen-com/hyperframes"
+   },
+   {
+    "name": "Paper Shaders (@paper-design/shaders)",
+    "category": "着色器/纹理",
+    "what": "30 个零依赖着色器：纸纹、颗粒渐变、Godray、半调、水、烟环等",
+    "license": "Apache-2.0（v0.0.77 起；更早曾用 PolyForm Shield）",
+    "open_source": true,
+    "status": "v0.0.84（2026-12-02），4.1k★，活跃",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "有 frame 参数可以定帧渲染，适合背景和纸纹；仍是 0.0.x，须锁定版本。",
+    "url": "https://github.com/paper-design/shaders"
+   },
+   {
+    "name": "perfect-freehand",
+    "category": "线条",
+    "what": "由点列生成压感可变宽的描边轮廓（细化、平滑、锥形收笔）",
+    "license": "MIT",
+    "open_source": true,
+    "status": "v1.2.3（2026-02-01），5.9k★，仓库 2026-04 仍有推送",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "纯函数、确定性；默认按速度模拟压感，也可传入自定义压力曲线；与 DrawKit 的干性笔触互补。",
+    "url": "https://github.com/steveruizok/perfect-freehand"
+   },
+   {
+    "name": "KLaS（Klaus Light and Shadow）/ MOE",
+    "category": "2D 光影",
+    "what": "《Klaus》用的专有 2D 光影工具：从线稿追踪，让光影和纹理贴着手绘形体走",
+    "license": "专有（Les Films du Poisson Rouge），无法获取",
+    "open_source": false,
+    "status": "2019 年《Klaus》量产中使用；80.lv 2019-11-15 报道；算法细节未公开",
+    "quality": 5,
+    "ai_drivable": 1,
+    "verdict": "learn-from",
+    "note": "我们的形体本来就是代码，可以用 SDF 法线和体积重做这种效果，而且天然逐帧一致；它是 2D 体积感的标杆。",
+    "url": "https://80.lv/articles/klaus-look-development-simulating-3d-effects-in-2d/"
+   },
+   {
+    "name": "webgl-noise / psrdnoise（Gustavson）",
+    "category": "程序噪声",
+    "what": "GLSL 单纯形/柏林噪声；psrdnoise 提供可平铺的 2D/3D 流动噪声",
+    "license": "MIT",
+    "open_source": true,
+    "status": "stegu/webgl-noise 最近推送 2025-04；psrdnoise 最近推送 2023-03（JCGT 2022 论文，代码已稳定）",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "火、烟、水的边缘与流动的基础；有 WGSL 移植，可平铺，便于做无缝循环。",
+    "url": "https://github.com/stegu/psrdnoise"
+   },
+   {
+    "name": "spectral.js",
+    "category": "色彩",
+    "what": "Kubelka–Munk 光谱混色，模拟真实颜料相混，带 GLSL 版",
+    "license": "MIT",
+    "open_source": true,
+    "status": "v3.0.0，1.3k★，最近推送 2026-01-01",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "用来做颜料感的渐变和水彩罩染；可以替代 Mixbox（CC BY-NC 4.0，商用须另购授权）。",
+    "url": "https://github.com/rvanwijnen/spectral.js"
+   },
+   {
+    "name": "Netflix VMAF / CAMBI",
+    "category": "质检",
+    "what": "Netflix 开源的色带检测指标，逐帧打分 0–24",
+    "license": "BSD+Patent",
+    "open_source": true,
+    "status": "VMAF v3.2.1（2026-09-14），5.7k★；CAMBI 于 2021 年开源",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "约 5 分开始让人不适；平静渐变的画面必测，接入 motion-doctor。",
+    "url": "https://github.com/Netflix/vmaf/blob/master/resource/doc/cambi.md"
+   },
+   {
+    "name": "橋本敬史 CEDEC 2011 动画特效讲座",
+    "category": "手绘特效规则",
+    "what": "日本顶级特效作画师总结的火、水、爆炸、烟的作画法则",
+    "license": "n/a（讲座报道）",
+    "open_source": false,
+    "status": "Gigazine 2011-10-19 报道；未找到他的专著",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "混用 1 帧和 2 帧停格、不用固定循环、靠轮廓变化表达运动、反推法、刻意不规则，都可以直接参数化。",
+    "url": "https://gigazine.net/gsc_news/en/20111019_anime_effect_cedec2011"
+   },
+   {
+    "name": "lygia",
+    "category": "着色器库",
+    "what": "跨语言着色器函数库：色彩、滤镜、生成、光照、SDF、模拟等",
+    "license": "Prosperity（非商用免费，商用只有 30 天试用）+ Patron（赞助者可商用）；源码公开但不是 OSI 开源",
+    "open_source": false,
+    "status": "npm 1.4.1（2026-02-07），3.6k★，仓库 2026-10-24 仍有推送",
+    "quality": 5,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "学习和做原型可以用；正式商用前要赞助取得 Patron 许可，或按原理重写。",
+    "url": "https://github.com/patriciogonzalezvivo/lygia"
+   },
+   {
+    "name": "Shadertoy + Inigo Quilez 文章",
+    "category": "着色器知识库",
+    "what": "SDF、噪声、fbm、域扭曲等着色器技巧的事实标准参考",
+    "license": "iq 文章代码片段为 MIT，着色器艺术作品受保护；Shadertoy 默认 CC BY-NC-SA 3.0",
+    "open_source": false,
+    "status": "持续更新；iq 的许可声明已核实；Shadertoy 默认许可来自二手来源",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "Claude 熟悉这些技巧；只直接使用 MIT 片段，其余按原理重写，避开非商用条款。",
+    "url": "https://iquilezles.org/articles/"
+   },
+   {
+    "name": "Lumo（2002）/ Ink-and-Ray（2014）",
+    "category": "2D 光影研究",
+    "what": "从线稿推算法线（Lumo），以及用浅浮雕代理做全局光照（Ink-and-Ray）",
+    "license": "n/a（论文）；Lumo 相关专利 US7239314 是否到期未核实",
+    "open_source": false,
+    "status": "Lumo 发表于 NPAR 2002；Ink-and-Ray 发表于 ACM TOG 2014",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "为 SDF 法线、轮廓光、自阴影提供了可实现的路线；代码形体可以省去手工标注。",
+    "url": "https://users.cs.utah.edu/~ladislav/sykora14ink/sykora14ink.html"
+   },
+   {
+    "name": "Curl-Noise（Bridson 等 2007）",
+    "category": "粒子/流体",
+    "what": "取势场的旋度得到无散度速度场，程序化驱动烟、火星和粒子",
+    "license": "n/a（论文方法，可自行实现）",
+    "open_source": false,
+    "status": "SIGGRAPH 2007 经典；后续有 Curl-Flow（2022）等",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "避免普通噪声速度场里的“汇点”让粒子结块；粒子位置可以写成 t 的函数，离线重放。",
+    "url": "https://history.siggraph.org/?p=115355"
+   },
+   {
+    "name": "Elemental Magic（Joseph Gilland）",
+    "category": "手绘特效规则",
+    "what": "西方经典手绘特效教材：液体、火、烟、爆炸、魔法",
+    "license": "商业图书",
+    "open_source": false,
+    "status": "卷一 2009 年、卷二 2012 年（Focal/Routledge）",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "核心观点：火和烟要理解其中的能量，而不是随意挪动好看的形状；适合导演读完后转成规则。",
+    "url": "https://www.routledge.com/Elemental-Magic-Volume-I-The-Art-of-Special-Effects-Animation-1st-Edition/Gilland/p/book/9780240811635"
+   },
+   {
+    "name": "three.js r187 + pmndrs/postprocessing",
+    "category": "2.5D/3D 合成",
+    "what": "3D 渲染器加后期库：Bloom、景深/散景、噪声、暗角、色差、Godrays",
+    "license": "MIT / Zlib",
+    "open_source": true,
+    "status": "three.js r187（2026-10-30），121k★；postprocessing v6.39.6（2026-11-01）",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "只在需要真实多平面景深或 3D 镜头时使用；纯 2D 以 PixiJS 为主，避免维护两套合成。",
+    "url": "https://github.com/pmndrs/postprocessing"
+   },
+   {
+    "name": "Skia：skia-canvas / CanvasKit",
+    "category": "矢量光栅",
+    "what": "Chrome 同源 2D 引擎的 Node 原生版（skia-canvas）和 WASM 版（CanvasKit）",
+    "license": "skia-canvas MIT；CanvasKit/Skia BSD-3-Clause",
+    "open_source": true,
+    "status": "skia-canvas v4.0.2（2026-12-02），2.6k★；canvaskit-wasm 0.42.0（2026-08-18）",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "适合不用浏览器的静帧、PDF/SVG 导出和多线程；README 没提自定义着色器，特效仍要靠 WebGL。",
+    "url": "https://github.com/samizdatco/skia-canvas"
+   },
+   {
+    "name": "node-webgpu（Dawn）",
+    "category": "渲染后端",
+    "what": "Google Dawn 的 Node 绑定：无窗口渲染到纹理，再回读像素",
+    "license": "仓库标 BSD-3-Clause，README 写 MIT（两处不一致）",
+    "open_source": true,
+    "status": "npm webgpu 0.6.2（2026-10-02），122★，仍是 0.x",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "将来可以脱离浏览器跑 WGSL 撮影管线；目前生态小，生产仍用 WebGL2。",
+    "url": "https://github.com/dawn-gpu/node-webgpu"
+   },
+   {
+    "name": "Laigter",
+    "category": "2D 法线贴图",
+    "what": "从精灵图生成法线、高光、遮蔽、视差贴图的桌面工具",
+    "license": "GPL-3.0（作者非正式表示输出不受约束）",
+    "open_source": true,
+    "status": "v1.14.0（2026-08-07），1.4k★",
+    "quality": 3,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "处理人手绘的位图素材时可以借鉴；代码形体直接用 SDF 法线更准；GPL 代码不要嵌入。",
+    "url": "https://github.com/azagaya/laigter"
+   }
+  ],
+  "open_questions": [
+   "同一个 WebGL 着色器在不同 GPU/驱动或 SwiftShader 下能否逐位一致？需要用帧哈希实测（未核实）。",
+   "KLaS 的具体算法（怎样从线稿推导追踪、光影遮罩是否逐镜手绘）没有公开；需要看 Florian Aupetit 的讲解视频和 Les Films du Poisson Rouge 的访谈。",
+   "抖音等平台二次压缩后，细颗粒和线条 boil 会被抹平还是变成噪点？需要上传实测，来确定颗粒的尺度和强度。",
+   "Shadertoy 默认许可只通过二手来源（Godot Shaders）核实，官网 terms 页无法抓取；具体着色器以作者声明为准。",
+   "冲击帧的帧数和反色规则缺少权威来源；Lumo 相关专利 US7239314 是否已到期，未核实。",
+   "本轮共享的网页搜索配额已用尽：日本“撮影”术语（透過光、パラ、ディフュージョン）的权威定义和 Pixar 色彩脚本的一手资料没来得及核实。TROYCA 的《アニメ撮影テクニック》一书值得细读。",
+   "没有查到橋本敬史出版过特效作画专著；他的规则目前只来自 2011 年的讲座报道。"
+  ]
+ },
+ "verify:ai-research": {
+  "corrections": [
+   {
+    "target": "Code2Video / TheoremExplainAgent（及洞见 7）",
+    "claim": "条目备注说“Critic 用视觉锚点网格修布局，比直接写代码提升 40%”；洞见 7 说“Code2Video 用视觉锚点网格修正布局，效果比直接写代码提升 40%”",
+    "finding": "这是归因错误。论文中的 40% 是整条 Planner–Coder–Critic 流水线相对“直接让 LLM 写 Manim 代码”的提升，引言把它放在 TeachQuiz 结果后面。它既不是锚点网格单独的效果，也不是 Critic 单独的效果。消融实验（GPT-4.1 版，Quiz 基线 82.0）：去掉 Planner，Quiz −41.5、美学 −40.9，降幅最大；去掉视觉锚点 −26.8/−9.8；去掉 Critic −21.3/−6.5。",
+    "corrected": "Code2Video 的 Planner–Coder–Critic 全流程比直接写代码约提升 40%（TeachQuiz）。消融中规划（分镜）阶段贡献最大，视觉锚点主要改善布局。",
+    "source": "https://arxiv.org/html/2510.01174"
+   },
+   {
+    "target": "Index-AniSora（许可字段）",
+    "claim": "仓库 Apache-2.0；V2/V3 权重 Apache-2.0；RL 版需申请",
+    "finding": "RL 版（5B_RL，基于 CogVideoX-5B）的权重可以在 HF 和 ModelScope 直接下载，HF 仓库没有门控，不需要申请。不过 anisora_rl 目录附带的 MODEL_LICENSE 是 CogVideoX License：学术研究免费；商用要先在智谱开放平台登记，取得基础商用许可；月访问量超过 100 万还要另行授权。README 里要求填表、手写签名、发邮件申请的，是 AniSora 评测基准和 V1/V2 在基准上生成的视频，不是 RL 权重。另外，HF 仓库整体标的是 apache-2.0，与 RL 目录的许可不一致，使用时要分开看。",
+    "corrected": "仓库和 V2/V3.x 权重为 Apache-2.0。5B_RL 权重适用 CogVideoX License（商用需登记，月访问超过 100 万需另行授权）。同样基于 CogVideoX-5B 的 V1 权重很可能也受此约束，但仓库没有单独声明。评测基准需签协议申请。",
+    "source": "https://github.com/bilibili/Index-anisora/blob/main/anisora_rl/MODEL_LICENSE"
+   },
+   {
+    "target": "Animation2Code（许可字段）",
+    "claim": "论文 CC BY 4.0；代码/数据许可 unverified",
+    "finding": "已可核实。GitHub 仓库 anya-ji/animation2code 的 LICENSE 是 MIT。HF 数据集 anim2code/dataset 标注 CC BY 4.0（2026-10-09 更新）。项目页说素材来自 CodePen（MIT），版权归原作者。报告列出的几个评测集里，这几乎是唯一允许商用（需署名）的，与“NC 数据只能内部用”的结论不同。",
+    "corrected": "论文 CC BY 4.0；代码 MIT；数据集 CC BY 4.0（素材源自 CodePen，版权归原作者）。",
+    "source": "https://huggingface.co/datasets/anim2code/dataset"
+   },
+   {
+    "target": "OmniLottie / LottieGPT（备注）",
+    "claim": "“成功率 97.3%”来自二手摘录，未核实",
+    "finding": "论文原文可以查到这个数。Text-to-Lottie 成功率 97.3%，Text-Image-to-Lottie 92.0%，Video-to-Lottie 90.7%。论文把它和 GPT-5/Gemini（12.7%–68.67%）、Recraft（77.3%）对比。这个指标衡量的是能否产出有效动画，不代表动效质量。",
+    "corrected": "论文报告的成功率为 97.3%（文生）、92.0%（图文生）、90.7%（视频生）。它是有效输出率，不能当作质量指标。",
+    "source": "https://arxiv.org/html/2603.02138"
+   },
+   {
+    "target": "Sakuga-42M（许可字段）",
+    "claim": "官方许可不明；HF 门控访问",
+    "finding": "原官方 GitHub 库已 404，现存镜像保留了原 README。README 写明：数据集采用 CC BY-NC-SA 4.0，仅供学术研究，视频版权归原作者；因服务器负载，下载改为填写 Google 表单，再由作者通过邮件把 parquet 链接发给学术研究者。在 HF 上没有找到官方的门控版本。arXiv 管理员的原话是“提交者无权同意该许可协议”。",
+    "corrected": "官方声明为 CC BY-NC-SA 4.0（仅限学术），需填表申请下载；arXiv 论文已被管理员移除。核心结论不变：版权风险高，不要使用。",
+    "source": "https://github.com/KytraScript/SakugaDataset"
+   }
+  ],
+  "confirmed": [
+   "MoVer：Apache-2.0；v0.4.0 发布于 2026-10-23；PyPI 包 mover 0.4.0；42★；TOG/SIGGRAPH 2025；一阶逻辑 DSL；正确率 58.8%→93.6%（最多 50 轮修复）",
+   "MotionGraphicsBench：arXiv 2611.10592 v3（2026-11-30）；100 个实例；与人工一致率 93.3%；比 VLM 评审高 4.4–12.8；arXiv 摘要中 pass@32 最高 95.0%；GRPO 微调后 pass@1 30.31%→52.19%；HF 数据为 CC BY-NC-SA 4.0，2026-12-06 更新；作者来自 Stanford 和 Figma",
+   "Rhubarb：MIT（依赖均为宽松许可，输出归用户）；v1.14.0（2025-04-03）；现代化分支 2026-12-05 有提交；2.9k★；A–F 加 G/H/X 共 9 种口型；非英语用 phonetic 识别器；可导出 JSON",
+   "LiveSVG：arXiv 2605.30174（2026-05-28）；论文 CC BY 4.0；使用 Veo 3.1/WAN 2.2/LTX 2.3；约 5.2 分钟、7.4GB；无骨骼（单应变换+控制点偏移）；无代码；ChallengeSVG（35 个 SVG）可下载",
+   "Animation2Code：1,069 段视频；v3（2026-12-06）；外观/时序分：GPT-5.4 0.84/0.29，Sonnet 4.6 0.82/0.29，Gemini 3 Flash 0.80–0.81/0.30–0.32；时序指标基于 CoTracker3",
+   "Graphic-Design-Bench：认为动画的时间分解基本未解决",
+   "VAnim：ICML 2026；arXiv 2605.01517（2026-05-02）；序列压缩 9.8 倍以上；指出 CSS/SMIL 只能做刚性变换；代码和数据均为 Coming Soon",
+   "LiveSketch：Apache-2.0；CVPR 2024 Highlight；2023-12 后停更；490★。AniClipart：IJCV；无 LICENSE；2025-02 推送；52★",
+   "Keyframer：Apple 示例代码许可（不授予专利）；首次提交 2024-06-03；2026-09 更新；77★。LogoMotion：CHI 2025；用末帧对照目标布局做程序修复",
+   "Code2Video：MIT；ICML 2026；2026-11-17 推送；2.5k★。TheoremExplainAgent：MIT；ACL 2025 Oral；1.5k★；成功率 93.8%；多数视频有布局小问题",
+   "Animated Drawings：代码、权重、Amateur Drawings 数据集均为 MIT；2025-09-03 归档；12.8k★。DrawingSpinUp：无 LICENSE。Sketch2Anim：TOG/SIGGRAPH 2025，代码库为 MIT",
+   "OmniLottie：CVPR 2026；Apache-2.0；2026-03-03 发布 4B 权重；821★；约 15.2GB 显存；MMLottie-2M 为 CC BY-NC-SA 4.0。LottieGPT：CVPR 2026；无 LICENSE；40★",
+   "OmniSVG：Apache-2.0；NeurIPS 2025；1.1 版 8B/4B 权重 2025-12-02；8B 约 26GB；MMSVG 为 NC。StarVector：CVPR 2025，自述不适合插画。LLM4SVG：MIT。Chat2SVG：CVPR 2025，无 LICENSE",
+   "AniSora：V3.2（Wan2.2，8 步）2025-09-23；Anymask 2025-10-31；V3.1 有 12GB 版；V2/V3 权重 Apache-2.0；2.6k★",
+   "ToonComposer：代码与权重 MIT；底模 Wan2.1；ICLR 2026；权重 2025-08-15 发布；480p×61 帧约 57GB；603★",
+   "AnimeInbet：代码仅限非商用；ML240 为 CC BY-NC-SA 4.0；依赖 PyTorch 1.7；373★",
+   "ToonCrafter：代码 Apache-2.0，HF 权重无许可标注；最多 16 帧；约 24GB。AniDoc：Apache-2.0，CVPR 2025，14 帧约 14GB。LVCD：无 LICENSE",
+   "SVD 采用 Stability AI Community License，年收入超过 100 万美元须另行申请许可",
+   "LivePortrait：代码 MIT；InsightFace 模型仅限非商用，商用需替换；README 称已被快手、抖音等平台采用；19.7k★",
+   "Sakuga-42M：arXiv 论文已撤回；原 GitHub 库 404"
+  ],
+  "notes": "一、检索方式：全局共享的网页搜索额度在本代理只用了 2 次搜索后就耗尽了，没有绕开这个限制。其余核查都直接查一手来源：arXiv 摘要和 HTML 全文、GitHub API（许可、星数、归档状态、推送和 release 时间、README 历史）、Hugging Face API（数据集和模型的许可标签、更新时间）以及各项目页。共核查 60 多项，所有引用链接都能打开；levymsn.github.io 会跳转到 matanlevy.com。\n\n二、补充信息（不构成纠错）：\n- MotionGraphicsBench 项目页的数字已比 arXiv v3 更新：现在是 36 个模型、52 种配置，pass@1 为 5.0%–78.0%，pass@32 最高 96.0%（arXiv 写的是 95.0%）。榜单还在变，引用时请注明版本。\n- LiveSVG 项目页显示已被 SIGGRAPH Asia 2026 接收。论文各表的显存数字不完全一致（7.1/7.3/7.4GB），时间为 4.7–5.2 分钟。\n- LivePortrait 的动物模型首发于 2024-08，2025-01 是更新版。\n- Rhubarb 在 GitHub 上的许可显示为 NOASSERTION，但 LICENSE.md 写明是 MIT。\n- OmniLottie 的 HF 模型卡没有许可标签，Apache-2.0 的依据是 GitHub README。\n- Animated Drawings 在 2023-04 之前是 CC BY-NC 4.0，之后改为 MIT。\n- ToonCrafter 社区的 fp16 版约 12GB 显存即可运行。\n\n三、对决策的影响：\n- 最重要的一条：Code2Video 的消融显示，规划（分镜）阶段贡献最大，比锚点网格和 Critic 都大。这支持“导演意图先编译成计划”的设计。\n- Animation2Code 的数据是 CC BY 4.0，可以作为合规的时序评测起点。\n- AniSora 选作参考视频来源时，应选 V2/V3.x（Apache-2.0），避开 5B/5B_RL（CogVideoX License）。"
+ },
+ "research:character-rig": {
+  "summary_zh": "让 2D 角色动起来有两条路。一是每帧重画，靠手绘或扩散模型。二是把角色拆成固定的“零件”（眼、嘴、头发、手臂），再用骨骼、网格弯曲和“换零件”让它动。Live2D、Spine、Rive、Moho、Toon Boom 走的都是第二条：画只画一次，动作只是一串随时间变化的数字，所以脸不会漂，颜色也不会闪。对 AI 最友好的接口是 Live2D 式的“参数表”，比如转头角度、睁眼程度、嘴形、呼吸。AI 写这些数字的曲线，导演看片后说“再慢一点、再害羞一点”。说话的嘴用“换图”：Rhubarb（MIT）能从英语录音自动排出 9 种嘴形；中文对白宜用 MFA 普通话模型按台词对齐，再映射到口型。头发、衣摆的摆动交给弹簧/IK 代码，但必须固定步长重放或先烘焙，保证每帧仍是 t 的纯函数。建议自研开放的“角色 JSON”，由零件库、骨骼网格、语义参数表、表情姿态库、口型表和程序层组成，并可导出 Spine JSON。大角度转身换多视角稿，关键表演留给手绘替换帧。",
+  "key_insights": [
+   {
+    "insight": "推荐把角色表示成六层可读 JSON：部件库（固定画稿、锚点、层序、多视角）、绑定（骨骼、加权网格、变形器）、语义参数表、表情/姿态库（参数向量）、口型表（viseme→画稿）、程序层（呼吸、眨眼、弹簧，带种子）。",
+    "implication": "AI 读参数说明来“演”，也就是写曲线和事件；导演用自然语言加少量关键姿态把关。一个镜头=参数曲线+口型时间表+程序层，全部是 t 的纯函数，可导出 Spine JSON 作交换。",
+    "sources": [
+     "https://github.com/Live2D/CubismSpecs",
+     "https://docs.live2d.com/en/cubism-editor-manual/standard-parametor-list/",
+     "https://esotericsoftware.com/spine-json-format",
+     "https://en.esotericsoftware.com/blog/Spine-4.3-released",
+     "https://github.com/Inochi2D/inochi2d/blob/main/tech-docs/inp2-puppet.md"
+    ]
+   },
+   {
+    "insight": "不漂移的根本原因都一样：Live2D、Inochi2D、Spine 只对固定的分层画稿做网格变形或替换，从不重画脸。",
+    "implication": "AI 永远只输出数字，不生成像素。DrawKit 画出的部件就是角色唯一的真身，一致性靠架构保证，不靠提示词。",
+    "sources": [
+     "https://github.com/Inochi2D/inochi2d",
+     "https://github.com/Live2D/CubismSpecs",
+     "https://esotericsoftware.com/spine-json-format"
+    ]
+   },
+   {
+    "insight": "参数空间是 AI 最好的表演接口。Live2D 有标准参数（ParamAngleX ±30、ParamEyeLOpen 0–1 等），配 motion3.json 曲线和 exp3.json 的 Add/Multiply/Overwrite 叠加；Spine 4.3 的滑块也能把复杂动作压成一个值。",
+    "implication": "参数表要带中文语义说明和取值范围：表情=参数向量，动作=曲线。导演说“再害羞一点”，系统去表情库检索并调强度，而不是重画。",
+    "sources": [
+     "https://docs.live2d.com/en/cubism-editor-manual/standard-parametor-list/",
+     "https://github.com/Live2D/CubismSpecs",
+     "https://en.esotericsoftware.com/blog/Spine-4.3-released"
+    ]
+   },
+   {
+    "insight": "业界口型一律用“替换图”：Rhubarb 9 形、Preston Blair 10 形、Azure TTS 22 个 viseme。但 Rhubarb 的精确识别器只支持英语。",
+    "implication": "口型做成离散 viseme 槽（每槽一张固定画稿），再加连续开合参数做过渡。英语用 Rhubarb；中文用 MFA 普通话对齐，再把拼音映射到口型。导演可逐字覆写。",
+    "sources": [
+     "https://github.com/DanielSWolf/rhubarb-lip-sync",
+     "https://github.com/morevnaproject-org/papagayo-ng",
+     "https://learn.microsoft.com/azure/ai-services/speech-service/how-to-speech-synthesis-viseme",
+     "https://huggingface.co/MontrealCorpusTools/mandarin_mfa"
+    ]
+   },
+   {
+    "insight": "物理和次级动作是有状态的模拟。Spine 物理要每帧调用 Skeleton.update(deltaTime)，Live2D physics3.json 是“输入→摆锤→输出”；Spine 4.3 专门提供了把约束/物理烘焙成关键帧的功能。",
+    "implication": "弹簧/Verlet 必须固定步长、从 t=0 确定性重放（可缓存），或先烘焙成曲线。否则跳帧渲染、并行渲染和 motion-doctor 的测量结果会对不上。",
+    "sources": [
+     "https://us.esotericsoftware.com/blog/Spine-4.2-The-physics-revolution",
+     "https://en.esotericsoftware.com/blog/Spine-4.3-released",
+     "https://github.com/Live2D/CubismSpecs"
+    ]
+   },
+   {
+    "insight": "AI 原生动画工具的样板已经出现。Rive CLI 用纯文本 RML、--verify、--screenshot 和 CLAUDE.md，让 agent 能写—看—修；Rive MCP 能建骨骼、刷权重、建状态机；LoongBones 也接入了 MCP。",
+    "implication": "我们的角色/镜头文件应是可 diff 的文本，并提供 verify（查参数越界、缺口型图、穿插）和指定帧截图命令，作为 Claude 的手和眼。",
+    "sources": [
+     "https://rive.app/agents",
+     "https://rive.app/docs/cli/agents.md",
+     "https://rive.app/docs/editor/ai/mcp",
+     "https://www.loongbones.com"
+    ]
+   },
+   {
+    "insight": "表演上限来自“绑定+替换”混合。Harmony 用变形器+主控制器+画稿替换；Moho 用智能骨骼做矫正形变，用 Vitruvian 骨骼换整套画稿；Live2D 标准转头参数只有 ±30°。",
+    "implication": "角色要备多视角转面稿作为离散状态：小角度用参数变形，大角度换稿。关键表演镜头允许导演插入手绘替换帧，这是逼近长片质量的必经之路。",
+    "sources": [
+     "https://moho.lostmarble.com/pages/features",
+     "https://docs.toonboom.com/help/harmony-25/premium/getting-started/deformation.html",
+     "https://docs.toonboom.com/help/harmony-27/premium/release-notes/harmony/harmony-27-release-notes.html",
+     "https://docs.live2d.com/en/cubism-editor-manual/standard-parametor-list/"
+    ]
+   },
+   {
+    "insight": "变形既可以作用在矢量路径上（Rive 能把路径顶点和贝塞尔手柄绑到骨骼），也可以作用在位图网格上（Spine/Live2D 的 mesh）。",
+    "implication": "DrawKit 角色宜在“笔触路径”层做骨骼/参数变形，再用固定种子重新落笔，避免位图拉伸蜡笔颗粒。需要 boil 时按一拍二换种子（我们的设计推论）。",
+    "sources": [
+     "https://rive.app/docs/editor/manipulating-shapes/bones",
+     "https://esotericsoftware.com/spine-json-format"
+    ]
+   },
+   {
+    "insight": "从视频抓表演已经很便宜，但只能当草稿。MediaPipe（Apache-2.0）给出 52 个 blendshape 和 33 点姿态；CartoonAlive 用 MLP 把人脸关键点映射到 Live2D 参数；Animated Drawings 的 BVH 重定向项目已归档。",
+    "implication": "做一个“导演演一遍”模式：摄像头→blendshape→映射到我们的参数→滤波、夸张、一拍二→AI 精修。捕捉提供节奏，审美由人和规则把关。",
+    "sources": [
+     "https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker",
+     "https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker",
+     "https://arxiv.org/abs/2507.17327",
+     "https://github.com/facebookresearch/AnimatedDrawings"
+    ]
+   },
+   {
+    "insight": "AI 自动拆件/绑定进展很快，但还没闭环。See-through 能拆 23 层（SIGGRAPH 2026）；StretchyStudio 能自动绑定并导出 Spine JSON；Bunraku 生成图层+网格+关键姿态偏移，但代码未开源；Textoon 走模板化合成，CartoonAlive 靠 blendshape 基做参数映射。",
+    "implication": "短期由 DrawKit 用代码画角色，天然就是分好件的。中期再为手绘或插画角色接入 See-through 类拆件，由 AI 生成网格和关键形草稿给人审。",
+    "sources": [
+     "https://github.com/shitagaki-lab/see-through",
+     "https://github.com/MangoLion/stretchystudio",
+     "https://arxiv.org/abs/2607.27348",
+     "https://human3daigc.github.io/Textoon_webpage/",
+     "https://arxiv.org/abs/2507.17327"
+    ]
+   },
+   {
+    "insight": "各家格式和授权差异很大。Spine JSON 公开，但运行时须有编辑器授权，年营收≥$50 万要买企业版；moc3 是专有二进制，SDK 商用发布要许可；Inochi2D 有开放的 INP 规范；Rive 运行时是 MIT。",
+    "implication": "以自研开放的“角色 JSON”为唯一真源，导出 Spine JSON 作交换，成片不依赖 Spine 运行时；核心资产不锁进 moc3。",
+    "sources": [
+     "https://github.com/EsotericSoftware/spine-runtimes/blob/4.3/LICENSE",
+     "https://esotericsoftware.com/spine-purchase",
+     "https://www.live2d.com/en/sdk/license/",
+     "https://github.com/Inochi2D/inochi2d/blob/main/tech-docs/inp2.md",
+     "https://rive.app/pricing"
+    ]
+   },
+   {
+    "insight": "大厂在传统 2D 工具上收缩：Adobe Animate 2026 年 2 月宣布停售，随后改为维护模式；Character Animator 近几版只有稳定性更新。",
+    "implication": "代码原生、AI 驱动的 2D 角色工具有空位。依赖栈宜全开源（Rhubarb、MFA、MediaPipe、自写 IK/物理），降低商业工具弃更的风险。",
+    "sources": [
+     "https://techcrunch.com/2026/02/04/after-backlash-adobe-cancels-adobe-animate-shutdown-and-puts-app-on-maintenance-mode",
+     "https://helpx.adobe.com/adobe-character-animator/desktop/introduction/release-notes.html"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "Live2D Cubism（参数化网格变形）",
+    "category": "参数化变形/2.5D 面部",
+    "what": "用参数驱动分层网格变形，实现小角度转头和表情的 2.5D 方案",
+    "license": "Editor PRO 为订阅制（价格见官方商店，未逐项核实）；SDK 免费下载，商用发布需 Publication License，个人/小规模豁免（可扩展应用除外）；moc3 是专有二进制",
+    "open_source": false,
+    "status": "Editor 5.3.00 于 2026-01-20 发布；5.4 alpha 2026-07-14；Web SDK 5-r.5（2026-04-02）；广泛用于 VTuber/手游（未量化）",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "参数+JSON 曲线（motion3/exp3/physics3）是 AI 演戏的最佳接口；编辑器和 moc3 封闭，应在自研引擎里复刻它的参数模型",
+    "url": "https://github.com/Live2D/CubismSpecs"
+   },
+   {
+    "name": "Spine 4.3（Esoteric Software）",
+    "category": "骨骼+网格动画",
+    "what": "带骨骼、加权网格和 IK/物理/滑块约束的 2D 骨骼动画编辑器与运行时",
+    "license": "编辑器一次性买断：Essential $69、Professional $379（页面折后价，原价 $99/$449）；年营收≥$50 万须买 Enterprise（$2,499+$379/人）；运行时源码公开，但须持有编辑器授权（协议 2026-11-14 版）",
+    "open_source": false,
+    "status": "4.3.00 于 2026-05-14 发布，最新 4.3.26（2026-09-07）；runtimes 仓库 2026-12-09 仍在提交，已有 5.0 分支；5.4k stars",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "Spine JSON 文档完整，适合当导入导出的交换格式；滑块≈参数；物理靠 update(delta)，需定步长重放或烘焙",
+    "url": "https://esotericsoftware.com/spine-json-format"
+   },
+   {
+    "name": "Rhubarb Lip Sync",
+    "category": "音频→口型（离线）",
+    "what": "从语音自动排出 9 种替换口型（A–H、X）的时间表，CLI 输出 JSON",
+    "license": "MIT（依赖均为宽松许可；生成的口型数据归用户）",
+    "open_source": true,
+    "status": "v1.14.0（2025-04-03）；主分支此后无新提交，Rust v2 分支停在 2023-05；2.9k stars；有 Spine/AE/Moho 集成",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "口型是换图而不是变形，天然不漂移；PocketSphinx 只认英语，中文只能用精度较低的 phonetic 模式，关键镜头需人修",
+    "url": "https://github.com/DanielSWolf/rhubarb-lip-sync"
+   },
+   {
+    "name": "程序化动作：FABRIK IK / Verlet 约束 / 阻尼弹簧",
+    "category": "程序化次级动作",
+    "what": "用 IK、Verlet 粒子约束和弹簧生成肢体跟随、发丝衣摆的摆动",
+    "license": "n/a（公开论文算法，可自行实现）",
+    "open_source": true,
+    "status": "FABRIK 发表于 Graphical Models 2011；Jakobsen《Advanced Character Physics》GDC 2001（Hitman）；Rosen GDC 2014 程序化动画讲座",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "次级动作交给代码最划算；必须固定步长从 t=0 确定性重放（或用解析弹簧）且可烘焙，才符合帧纯函数契约",
+    "url": "https://www.andreasaristidou.com/FABRIK"
+   },
+   {
+    "name": "MediaPipe Face / Pose Landmarker",
+    "category": "视频动捕/表演参考",
+    "what": "实时提取 478 个面部点、52 个表情系数和 33 个人体关键点",
+    "license": "Apache-2.0",
+    "open_source": true,
+    "status": "v1.3.0（2026-12-03），2026-12-10 仍有提交；38k stars；支持 Web/Python",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "导演对着摄像头演一遍，映射成参数曲线草稿；原始数据抖且偏写实，需滤波、夸张化、一拍二后再由 AI 精修",
+    "url": "https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker"
+   },
+   {
+    "name": "Rive（含 CLI/RML 与 MCP）",
+    "category": "交互骨骼动画+AI agent 工具链",
+    "what": "矢量/位图骨骼网格、状态机、数据绑定和脚本；新 CLI 让 AI 用纯文本创作",
+    "license": "运行时 MIT；编辑器闭源订阅：Free / Cadet $9 / Voyager $32 / Enterprise $120（每席位每月），免费版导出带启动画面",
+    "open_source": true,
+    "status": "rive-wasm 2.59.0（2026-12-09）；“Rive for agents”页面 2026-12-08 发布；MCP 只在桌面编辑器可用",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "“文本格式+热预览+verify+截图”的闭环正是 AI 原生引擎的样板；但没有内置物理、面向实时交互，不宜当成片渲染核心",
+    "url": "https://rive.app/agents"
+   },
+   {
+    "name": "Inochi2D",
+    "category": "开源参数化变形（Live2D 替代）",
+    "what": "开源的 2D 木偶标准与 SDK，按参数实时变形分层网格",
+    "license": "BSD-2-Clause（SDK/Creator/Session）；官方构建在 itch.io/Steam 发售（价格未核实），品牌资产保留版权",
+    "open_source": true,
+    "status": "SDK 2026-11-25 仍在提交（0.9 重构：nogc、INP2、C FFI 动画 API）；正式版停在 v0.8.7（2024-10），Creator v0.8.6（2024-09）；1.9k stars",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "唯一有开放规范的 Live2D 式方案（INP1 是 JSON，INP2 是开放二进制）；工具链发布停滞、正在重写，只借鉴数据结构",
+    "url": "https://github.com/Inochi2D/inochi2d"
+   },
+   {
+    "name": "Montreal Forced Aligner（普通话模型）",
+    "category": "音素强制对齐（中文口型）",
+    "what": "输入台词和音频，输出词与音素级时间戳；含普通话声学模型与拼音词典",
+    "license": "工具 MIT；普通话声学模型 CC-BY-4.0",
+    "open_source": true,
+    "status": "v3.4.5（2026-11-25），仓库 2026-12-08 仍在提交；1.9k stars；mandarin_mfa 模型 v3.3.0",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "中文对白口型的稳妥路线：音素时间→自定映射到口型表；推测比 Rhubarb phonetic 更准，需实测",
+    "url": "https://huggingface.co/MontrealCorpusTools/mandarin_mfa"
+   },
+   {
+    "name": "Toon Boom Harmony 27",
+    "category": "专业 2D 套件（变形器+替换+手绘）",
+    "what": "集变形器、主控制器、画稿替换和逐帧手绘于一体的行业动画软件",
+    "license": "闭源订阅（Essentials/Advanced/Premium，价格未核实）",
+    "open_source": false,
+    "status": "Harmony 27 于 2026-06-16 发布，Premium 版新增 Attribute Controller（姿态混合）；官网称 27.1 的骨骼控制器在 beta",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "说明高表演上限要靠“绑定+手绘替换”混合；主控制器（JS 回调）和属性控制器≈参数化姿态混合，值得复刻这个概念",
+    "url": "https://docs.toonboom.com/help/harmony-27/premium/release-notes/harmony/harmony-27-release-notes.html"
+   },
+   {
+    "name": "Moho Pro 14",
+    "category": "矢量骨骼动画软件",
+    "what": "智能骨骼矫正形变、Vitruvian 换稿、骨骼动力学和口型自动对位",
+    "license": "一次性买断：Pro 14 $399.99，Debut 14 $59.99",
+    "open_source": false,
+    "status": "14.4 安装包（2025-11-11）；官网宣传免费的 14.5 更新；未见 Moho 15",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "智能骨骼=骨骼角度驱动矫正形变（≈参数关键形），Vitruvian=转身时整套换稿；可用 Lua 5.4 写脚本",
+    "url": "https://moho.lostmarble.com/pages/features"
+   },
+   {
+    "name": "See-through（SIGGRAPH 2026）",
+    "category": "AI 分层拆件",
+    "what": "把单张动漫插画拆成最多 23 个补全遮挡的语义图层（PSD）",
+    "license": "代码 Apache-2.0；模型权重许可页面未写明",
+    "open_source": true,
+    "status": "2026-04-14 发布 V3 模型；仓库 2026-11-14 仍在更新；6.1k stars；社区已有 StretchyStudio 等自动绑定工具",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "如果角色来自手绘或插画，可以先拆件再绑定；作者明确说网格、物理、动作曲线这些绑定步骤不在范围内",
+    "url": "https://github.com/shitagaki-lab/see-through"
+   },
+   {
+    "name": "Bunraku（单图→可编辑 Live2D 角色）",
+    "category": "研究：自动绑定",
+    "what": "从单张插画生成 RGBA 图层、逐层网格和参数驱动的关键姿态偏移",
+    "license": "论文 CC BY-NC-SA 4.0；代码未发布（仓库只有 README），数据集需邮件申请",
+    "open_source": false,
+    "status": "arXiv 2607.27348（2026-07-29）；提出 Live2D-Bench 和 8,884 个模型的语料",
+    "quality": 2,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "说明“图层+网格+关键姿态偏移”是 AI 学得会的角色表示，和我们的参数化设计同构；等代码出来再评估",
+    "url": "https://arxiv.org/abs/2607.27348"
+   },
+   {
+    "name": "Meta Animated Drawings",
+    "category": "动捕重定向到手绘",
+    "what": "儿童画自动分割、估关节、ARAP 变形，再把 BVH 动捕重定向上去",
+    "license": "MIT（代码、模型权重、Amateur Drawings 数据集）",
+    "open_source": true,
+    "status": "2025-09-03 归档只读，作者不再维护；12.8k stars",
+    "quality": 2,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "可学它的 BVH→2D 骨骼映射和扭曲透视重定向；已归档且动作偏稚拙，不宜直接依赖",
+    "url": "https://github.com/facebookresearch/AnimatedDrawings"
+   },
+   {
+    "name": "NVIDIA Audio2Face-3D",
+    "category": "神经网络 音频→面部",
+    "what": "语音驱动面部口型与情绪，输出 blendshape/关节/网格变形",
+    "license": "SDK MIT；训练框架 Apache；预训练模型 NVIDIA Open Model License",
+    "open_source": true,
+    "status": "模型 v3.0（扩散）/v2.3（回归）；论文 arXiv 2508.16401（2025-08）；GitHub 仓库最后推送 2025-09",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "下巴、嘴形、眉毛的输出可以映射到 2D 参数，补上情绪层；但它面向写实 3D，主要跑在 NVIDIA GPU 上（有 CPU 回退）",
+    "url": "https://github.com/NVIDIA/Audio2Face-3D"
+   },
+   {
+    "name": "Papagayo-NG（Preston Blair 口型集）",
+    "category": "口型对位工具/口型表标准",
+    "what": "按台词把音素对齐到音频的口型工具，默认用 Preston Blair 口型集",
+    "license": "GPL-2.0",
+    "open_source": true,
+    "status": "最后提交 2023-04-25；GitHub 最新 release 是 v1.4.0（2017）",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "工具已停更；但它的口型集 AI/O/E/U/etc/L/WQ/MBP/FV/rest 和 JSON 映射可直接当口型表基准",
+    "url": "https://github.com/morevnaproject-org/papagayo-ng"
+   },
+   {
+    "name": "LoongBones（原 DragonBones）",
+    "category": "网页骨骼动画（国产）",
+    "what": "DragonBones 更名后的网页骨骼编辑器，含 IK、蒙皮、AI 动画和 MCP",
+    "license": "编辑器闭源订阅：Pro ¥16.7/月或 ¥199.9/年，AI 功能另耗“龙币”；运行时开源（DragonBonesJS 为 MIT）",
+    "open_source": false,
+    "status": "官网 © 2026；DragonBonesJS 最近提交在 2025-05（新增 PixiJS 8 运行时），README 推荐改用 LoongBones",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "国内团队把骨骼编辑器做成了 AI+MCP 网页工具，方向和我们相近；但闭源、文档少，只观察",
+    "url": "https://www.loongbones.com"
+   },
+   {
+    "name": "Godot Skeleton2D/Polygon2D 与 Unity 2D Animation",
+    "category": "游戏引擎内置 2D 骨骼",
+    "what": "游戏引擎内置的 2D 骨骼、权重网格、IK 和换图",
+    "license": "Godot：MIT；Unity 2D Animation 随 Unity 使用（条款未核实）",
+    "open_source": true,
+    "status": "Godot 4.7.2（2026-08-18），2D 骨骼文档仍标“Work in progress”；Unity 2D Animation 15.0.3（2026-02-17），含 CCD/FABRIK/Limb IK",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "skip",
+    "note": "面向实时游戏，缺少面部参数化和成片工具；对 JS 帧精确渲染管线没有额外价值",
+    "url": "https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html"
+   },
+   {
+    "name": "Adobe Character Animator",
+    "category": "实时表演木偶",
+    "what": "用摄像头和麦克风实时驱动分层木偶的面部与口型",
+    "license": "Adobe Creative Cloud 订阅（价格未核实）",
+    "open_source": false,
+    "status": "26.0（2026-01）只有“改进与稳定性”更新，据维基百科近几版无新功能；口型 11 个 viseme 加 3 个静默形；同门的 Animate 2026-02 转为维护模式",
+    "quality": 3,
+    "ai_drivable": 2,
+    "verdict": "skip",
+    "note": "停滞迹象明显，口型的语言支持有限；它的 14 口型分组（11 个 viseme+3 个静默形）可参考，但不必依赖",
+    "url": "https://helpx.adobe.com/adobe-character-animator/desktop/introduction/release-notes.html"
+   }
+  ],
+  "open_questions": [
+   "中文对白：MFA 普通话对齐+拼音→口型映射，和 Rhubarb 的 phonetic 模式，实际准确率各是多少？需要用真实对白实测。",
+   "大角度转头/转身：多视角换稿的切换帧怎么过渡（遮挡、补间）？要不要用 3D 代理驱动 2D 部件？本轮没有研究。",
+   "Live2D SDK 用于“视频成片”时，个人是否豁免发布授权？官方页面没写明，需要向 Live2D 确认（如果只借鉴参数模型就不涉及）。",
+   "物理层：解析阻尼弹簧和定步长 Verlet 重放，在长镜头上的性能和可控性怎么取舍？导演要“钉住某一帧的形态”该怎么实现？",
+   "要达到长片表演质量，需要多大比例的手绘替换帧？路径变形后重新落笔，能否和 DrawKit 的干媒介笔触保持统一？",
+   "Rive CLI/RML 能否把骨骼和网格写成文本？能否离线逐帧确定性渲染？官方页面没有说明。",
+   "See-through 的权重许可、Bunraku 的代码和数据集何时开放，需要持续跟踪。",
+   "本轮网络搜索额度在研究后段用尽：Toon Boom、Character Animator、Live2D Editor 的具体价格，以及 Cartoon Animator 等工具，未能逐项核实。"
+  ]
+ },
+ "verify:fx-look": {
+  "corrections": [
+   {
+    "target": "Lumo / Ink-and-Ray（许可字段）及 open_questions 中的专利问题",
+    "claim": "Lumo 相关专利 US7239314 是否到期未核实",
+    "finding": "现在可以核实：US7239314《Method for 2-D animation》，发明人 Scott F. Johnston，受让人 Warner Bros. Animation，2003-08-29 申请，优先权日 2002-08-29。Google Patents 标注为 Expired - Lifetime，调整后的到期日是 2024-05-03（Google 注明这是推定状态，不是法律结论）。",
+    "corrected": "Lumo 相关专利 US7239314 已于 2024-05-03 到期。按 Lumo 的思路，从线稿边界插值出法线，不再受这项专利限制。",
+    "source": "https://patents.google.com/patent/US7239314"
+   },
+   {
+    "target": "lygia（许可字段与 insight 中的 implication）",
+    "claim": "Patron 许可只给赞助者（“赞助者可商用”）；商用前评估是否赞助 lygia 来换取 Patron 许可",
+    "finding": "README 写明：赞助者和贡献者（例如提交过 PR）都会自动加入 Patron 许可，可以不受 Prosperity 非商用条款的约束。另外还可以买一份绑定某个具体版本的永久商用许可。LICENSE.md 是 Prosperity 3.0.0，30 天商用试用按公司算，全公司只有一次，不是每人一次。",
+    "corrected": "lygia 采用 Prosperity 3.0.0 + Patron 双许可。Prosperity 非商用免费，每家公司只有一次 30 天商用试用；Patron 由 GitHub 赞助者和代码贡献者自动获得，可以商用。此外还可以买绑定单一版本的永久商用许可。所以商用有三条路：赞助、贡献代码、买单一版本许可。",
+    "source": "https://github.com/patriciogonzalezvivo/lygia#license"
+   },
+   {
+    "target": "离线渲染栈 insight（headless-gl）",
+    "claim": "headless-gl v10 RC 加入了 WebGL2，但还没通过一致性测试",
+    "finding": "9.0 的各个 RC 就已经有 WebGL2 支持。v10.0.0-rc.1（2026-12-06）称 WebGL2 的所有方法都已实现，但 README 原意是“还没有用官方 WebGL 2.0 一致性测试套件测过”，也就是还没测，不是没通过。WebGL 1.0.3 套件中能在浏览器外运行的 623 项里跑了 618 项，在 CI 的所有后端上全部通过。Linux 上没有显示环境时会自动退回 SwiftShader。",
+    "corrected": "headless-gl v10.0.0-rc.1（2026-12-06）补全了 WebGL2（9.0 RC 已有部分支持），但还没跑过官方 WebGL 2.0 一致性测试；WebGL1 一致性测试基本全部通过。目前仍是 RC 版本。",
+    "source": "https://github.com/stackgl/headless-gl/releases/tag/v10.0.0-rc.1"
+   },
+   {
+    "target": "insight：日本动画的“撮影”是一道独立工序",
+    "claim": "含轮廓光的三点布光在原画阶段就规划好，并与背景匹配；之后再做线宽处理和质感；撮影始终服务于动画师的意图",
+    "finding": "RealSound（杉本穂高专栏，2020-12-20）把“在手绘作画阶段计算三点照明（包括来自背后的轮廓光），并与背景匹配”当作 TV 动画《GOD EATER》的特别做法来介绍，不是日本动画的通行流程，原文说的也是“作画”阶段，不是“原画”阶段。线条强弱处理的例子来自《SAO WoU》第 14 话。TROYCA 加藤友宜（GIGAZINE 2025-11-11）的原话是“首先优先作画者的意图”，并不是“始终”。",
+    "corrected": "有些作品（例如《GOD EATER》）在作画阶段就规划好含轮廓光的三点照明，并与背景匹配；撮影还可以追加线条强弱之类的处理。TROYCA 的立场是：撮影建立在作画之上，首先尊重作画者的意图。这些是个案和从业者的观点，不应写成行业通则。",
+    "source": "https://realsound.jp/movie/2020/12/post-677025_4.html"
+   },
+   {
+    "target": "insight：手绘特效的法则（烟的明暗比、粒子结块）",
+    "claim": "手绘特效的法则：……烟的明暗比约 7:3；避免粒子结块和过细的纹理",
+    "finding": "这个比例出自 CGWORLD（2016-11-22，vol.219）名倉晋作（ハラタオル）写的 3DCG 赛璐璐风特效技巧（3ds Max + After Effects），原文是“光与影的面积比以 7:3 或 3:7 为目安”，按镜头的光源方向决定，属于作者个人的经验值。“粒子过散会结成团块”“凹凸贴图太细会出现梨皮状”说的也是 3D 粒子和凹凸贴图，不是手绘作画的规则。",
+    "corrected": "赛璐璐风 3DCG 烟特效的经验值：亮面与暗面的面积比约为 7:3 或 3:7，具体取决于光源方向；粒子不要散得太开以免结团，凹凸纹理的颗粒不要太细。参数化时应让亮暗比随主光方向翻转。",
+    "source": "https://cgworld.jp/feature/201611-cgw219t2-tips.html"
+   },
+   {
+    "target": "橋本敬史 CEDEC 2011 讲座（status）及 open_questions",
+    "claim": "未找到他的专著；他的规则目前只来自 2011 年的讲座报道",
+    "finding": "确实没有独著。但玄光社 MOOK《アニメーションのエフェクト作画テクニック》（2019-09，由小澤和則讲解）收录了“小澤和則 × 橋本敬史 × 酒井智史 特效鼎谈”，橋本还写了腰封推荐语，可以作为讲座报道之外的第二个来源。",
+    "corrected": "橋本敬史没有特效作画方面的独著。除了 GIGAZINE 对 2011 年 CEDEC 讲座的报道，还可以参考 2019 年玄光社 MOOK 里他参与的特效鼎谈。",
+    "source": "https://ebookjapan.yahoo.co.jp/books/163873/A002244366/"
+   },
+   {
+    "target": "insight：《Klaus》的 2D 体积光来自 KLaS",
+    "claim": "KLaS 从矢量或位图线稿推导追踪……GPU 实时运行",
+    "finding": "无法核实（could not verify）其中的“GPU”。80.lv（2019-11-15）只说这个工具“实时运行”，也确实提到可以从矢量线和位图线推导追踪，但没提 GPU。3DVF（2019-11-15）说 KLaS 是 Les Films du Poisson Rouge 的光影工具 LAS 的定制版，MOE 是他们专有的纹理和绘画风格渲染工具，也没提 GPU。",
+    "corrected": "KLaS 是 Les Films du Poisson Rouge 的光影工具 LAS 为《Klaus》定制的版本，能从矢量或位图线稿推导追踪，并实时运行；是否基于 GPU 没有公开资料。",
+    "source": "https://3dvf.com/klaus-decouvrez-les-outils-utilises-par-les-artistes-pour-donner-vie-au-film/"
+   },
+   {
+    "target": "Shadertoy 默认许可（insight 与 item）",
+    "claim": "Shadertoy 默认 CC BY-NC-SA 3.0",
+    "finding": "无法核实（could not verify）一手来源：shadertoy.com/terms 返回 HTTP 403，Wayback 也无法访问。Godot Shaders 等多个二手来源说法一致，单个着色器的头注释里也常见这个许可，但官网原文仍未见到。报告已经标了“二手来源”，这里只是确认目前仍无法升级为一手核实。",
+    "corrected": "保持保守做法：除非作者另行声明，否则把 Shadertoy 上的着色器一律当作 CC BY-NC-SA 3.0（禁止商用、相同方式共享）处理，只学思路、自己重写。",
+    "source": "https://godotshaders.com/license/"
+   }
+  ],
+  "confirmed": [
+   "PixiJS：MIT，v8.23.0（2026-11-11），49,065★，同时有 WebGL 和 WebGPU 渲染器",
+   "pixi-filters：MIT，v6.1.5（2025-11-29），仓库 2026-12-09 仍有推送，src 下共 37 个滤镜（含 glow、godray、old-film、motion-blur）",
+   "HyperFrames：Apache-2.0，v0.10.30（2026-12-10），98,230★；README 写明逐帧 seek + FFmpeg、同样输入得到同样的帧、有 golden 回归基线、无按次计费和商用门槛",
+   "Remotion：免费许可只限个人和不超过 3 人的公司，更多人要买 Company License；因多实例并行渲染须用 random(seed)；本机有 GPU 用 angle，没 GPU 用 swangle（npm 最新稳定版仍是 4.0.549）",
+   "Paper Shaders：npm v0.0.84（2026-12-02），4,154★，30 个零依赖着色器，frame 参数在 speed=0 时完全决定画面；许可依次为 MIT（≤0.0.46）、PolyForm Shield（0.0.47–0.0.76）、Apache-2.0（0.0.77 起，2026-07-02）",
+   "perfect-freehand：MIT，v1.2.3（2026-02-01），5,882★，最近推送 2026-04-13",
+   "psrdnoise：GLSL 代码为 MIT，有 WGSL 移植，配套论文 JCGT vol.11 no.1（2022），最近推送 2023-03；webgl-noise：MIT，最近推送 2025-04",
+   "spectral.js：MIT，3.0.0（2025-04），1,299★，最近推送 2026-01-01，基于 Kubelka-Munk，仓库带 shader 目录",
+   "Mixbox：CC BY-NC 4.0，上线商用前须购买商业许可",
+   "VMAF：BSD-2-Clause-Patent，v3.2.1（2026-09-14），5,687★；CAMBI 于 2021-10 开源，0 = 无色带，约 5 开始轻微恼人，24 是观测到的最大值（不可看）",
+   "Netflix AV1 FGS：2025-07 大规模上线，约 300 部片测试，1080p 及以上平均码率降 36%，1080p 以下约 10%",
+   "lygia：LICENSE 为 Prosperity 3.0.0，含 30 天商用试用；1.4.1（2026-02-07），3,567★，最近推送 2026-10-24",
+   "iq 文章：技术代码片段为 MIT，数学和着色器艺术作品受保护，使用须另获许可",
+   "three.js r187（2026-10-30），120,810★，MIT；pmndrs/postprocessing v6.39.6（2026-11-01），Zlib",
+   "skia-canvas：MIT，v4.0.2（2026-12-02），2,637★，支持 PDF/SVG 导出和线程池，README 没提自定义着色器；canvaskit-wasm 0.42.0（2026-08-18），BSD-3-Clause",
+   "node-webgpu：仓库标 BSD-3-Clause，README 和 npm package.json 写 MIT；v0.6.2（2026-10-02），122★；README 说可以渲染到纹理再回读",
+   "Laigter：GPL-3.0，1.14.0（2026-08-07），1,432★",
+   "KLaS：由 Les Films du Poisson Rouge 开发，名为 “Klaus Light and Shadow”，能从矢量和位图线稿推导追踪；80.lv 报道日期 2019-11-15",
+   "Lumo：Scott F. Johnston，NPAR 2002；Ink-and-Ray：Sýkora 等 8 人，ACM TOG 33(2)，2014",
+   "Curl-Noise：Bridson、Houriham、Nordenstam，SIGGRAPH 2007",
+   "Newson、Faraj、Galerne、Delon《Realistic Film Grain Rendering》，IPOL 2017 vol.7，用蒙特卡洛模拟",
+   "Bénard、Bousseau、Thollot 的时间一致性综述：CGF 30(8):2367–2386，2011",
+   "arXiv 2406.08651 是 Kamali 等人（西北大学）的论文；Kellogg 文章（2024-09-09）列出蜡质皮肤、过饱和、过分完美、脸与背景光照不一致等迹象",
+   "VBench：CVPR 2024，含时间闪烁和主体一致性两个维度",
+   "《蜘蛛侠：平行宇宙》：不用运动模糊，改用回声式残影；拒绝柔光，用点画表现光；主要按一拍二制作",
+   "《狼行者》：保留铅笔和炭笔底稿；套色错位用来模拟焦点和老镜头色差，也用作伪拖影",
+   "GIGAZINE 2011-10-19 对 CEDEC 2011 橋本敬史讲座的报道（轮廓优先、宽窄变化、反推、刻意不规则、替换循环帧数）",
+   "Eiserloh：GDC 2016《Juicing Your Cameras With Math》；Bevy 2D 屏幕抖动示例为 trauma^2 × Perlin 噪声并随时间衰减，注明参照该演讲",
+   "多平面摄影机 1937 年在 Silly Symphony《老磨坊》中试用（更早还有 Reiniger 和 Iwerks 的版本）",
+   "晕光：光穿过乳剂后被片基背面反射回来，在彩色胶片中进入红色层",
+   "W3C Compositing Level 1：混合计算不得使用预乘颜色值，没有指定在线性光还是 sRGB 中计算",
+   "《Elemental Magic》：卷一 2009 年；卷二图书馆著录为 c2012（部分零售商标 2011-09）",
+   "TROYCA 撮影座谈会：マチ★アソビ Vol.29，GIGAZINE 2025-11-11 报道",
+   "DrawKit 是用户自己 drawn-in-code 技能里的 MIT 引擎，部分改编自 Kevin T. Ngo 的 statechart-art（MIT），不是外部依赖"
+  ],
+  "notes": "核查方法：仓库数据（星标、最近推送、许可、发布日期）通过已登录的 gh api 读取 GitHub，npm 版本和日期取自 registry.npmjs.org 的元数据；许可、文档和论文尽量读一手页面（LICENSE/README、remotion.dev、cambi.md、W3C、Google Patents、IPOL、80.lv、3DVF、RealSound、CGWORLD、GIGAZINE、Kellogg）。共核查 40 余条，其中至少 12 条用了网页搜索或一手来源。\n\n数字类条目全部吻合，没有发现虚构项目或过期版本。three.js 实际为 120,810★，报告写 121k 属四舍五入，不算错。\n\n修正中最影响决策的三条：\n- Lumo 专利已到期（2024-05-03）。\n- lygia 的 Patron 许可也可以靠贡献代码获得。\n- headless-gl 的 WebGL2 是“还没测”，不是“没通过”。\n\n其余修正属于出处语境被泛化：RealSound 的三点照明只是《GOD EATER》个例；7:3 来自 3DCG 赛璐璐风教程，而且是 7:3 或 3:7。\n\n未计入修正的小问题：\n- Laigter“作者非正式表示输出不受约束”找不到出处，issue 里没有相关讨论，影响不大。\n- Laigter 有 --no-gui 命令行批量导出，ai_drivable=2 可能偏低，这是评分判断，不是事实错误。\n- remotion.dev 文档已写到 Remotion 5.0 默认用 angle，但 npm 最新稳定版仍是 4.0.549，所以报告目前的说法成立。\n\n另外，共享 scratchpad 里有其他步骤留下的 humanmd、hmd、dl-humanmd 目录，可能和用户提到的 humanmd.ai 动效拆解有关。本步骤没有处理它们。"
+ },
+ "verify:character-rig": {
+  "corrections": [
+   {
+    "target": "See-through（模型权重许可）",
+    "claim": "代码 Apache-2.0；模型权重许可页面未写明；2026-04-14 发布 V3 模型",
+    "finding": "Hugging Face 模型卡上写明了许可：主模型 LayerDiff 3D（layerdifforg/seethroughv0.0.2_layerdiff3d）和 Marigold 深度模型是 OpenRAIL++，SAM 身体分割模型（24yearsold/l2d_sam_iter2）是 Apache-2.0。另外，README 里 2026-04-14 那条记录的是公开全部模型的训练脚本、配置和数据管线（V3，23 类部位），不是只发布 V3 模型。",
+    "corrected": "代码 Apache-2.0；主权重 OpenRAIL++（可以商用，但要遵守用途限制条款），分割模型 Apache-2.0；2026-04-14 公开的是 V3 的训练代码和数据管线",
+    "source": "https://huggingface.co/layerdifforg/seethroughv0.0.2_layerdiff3d"
+   },
+   {
+    "target": "Spine 4.3（授权与价格）",
+    "claim": "编辑器一次性买断：Essential $69、Professional $379；年营收≥$50 万须买 Enterprise（$2,499+$379/人）",
+    "finding": "Essential 和 Professional 确实是一次性买断，价格也对。但 Enterprise 是一年期许可，要续费才能继续用。官方原文的门槛是年收入“超过” $500,000，FAQ 说投资收入、风投和其他融资也算在内。",
+    "corrected": "Enterprise 是年度许可：每年 $2,499 基础价加每用户 $379，到期续费；门槛是年收入（含融资）超过 $50 万",
+    "source": "https://esotericsoftware.com/spine-purchase"
+   },
+   {
+    "target": "LoongBones（价格与官网）",
+    "claim": "编辑器闭源订阅：Pro ¥16.7/月或 ¥199.9/年；官网 www.loongbones.com",
+    "finding": "无法核实。DragonBonesJS 的 README 指向的官网是 loongbones.app，它的价格页上套餐叫 VIP，写的是“$7.5/月，按年计费 $89.9”，含 12,000 Loong Coins。另有 7 天免费试用（不含 AI 动作生成和 MCP），Loong Coins 可以 $9.9 加购 6,000 个。页面上没有人民币价格，www.loongbones.com 这次也打不开。另外 ¥199.9÷12≈¥16.7，所以报告里的“¥16.7/月”很可能只是年付价格折成月价，不是单独的月付选项。",
+    "corrected": "VIP 年付 $89.9（折合 $7.5/月），含 12,000 Loong Coins；人民币价格和 .com 域名待核实；可核实的官网是 loongbones.app",
+    "source": "https://www.loongbones.app/pricing"
+   },
+   {
+    "target": "open_questions：Live2D SDK 用于视频成片的授权",
+    "claim": "Live2D SDK 用于“视频成片”时，个人是否豁免发布授权？官方页面没写明",
+    "finding": "官方授权页写着“个人和小规模事业者免于签约和付费”，只有可扩展应用除外。页面还专门列了“动画”一类，指用集成 Cubism SDK 的工具做、以视频形式交给终端用户的内容（对应 Plan B/E/C）。按这条通则，个人做视频成片应该是豁免的。页面真正没写明的，是“小规模”没有数字门槛。",
+    "corrected": "官方通则是个人和小规模事业者豁免（可扩展应用除外），视频内容有单独的类别；还需要确认的只是“小规模”怎么界定",
+    "source": "https://www.live2d.com/en/sdk/license/"
+   },
+   {
+    "target": "Moho Pro 14（版本状态）",
+    "claim": "14.4 安装包（2025-11-11）；官网宣传免费的 14.5 更新；未见 Moho 15",
+    "finding": "官方下载页写着当前安装包是 Moho 14.5.1（截至 2026-11-16）。14.5 SHOWTIME 大约在 2026 年 10 月发布，是 Moho 14 用户的免费更新，新增实时表演和直播：摄像头可以驱动面部动作和智能骨骼，还能编辑 live take、导出 EXR。这和报告里“导演演一遍”的思路直接相关。",
+    "corrected": "最新 14.5.1（2026-11-16）；14.5 SHOWTIME 已发布，免费，带摄像头驱动的实时表演；仍未见 Moho 15",
+    "source": "https://moho.lostmarble.com/pages/download"
+   },
+   {
+    "target": "Live2D Cubism（版本状态）",
+    "claim": "Editor 5.3.00 于 2026-01-20 发布（作为当前状态）",
+    "finding": "5.3.00 的日期没错，但之后还有 5.3.01（02-24）、5.3.02（04-02）、5.3.03（06-16）、5.3.04（09-03）和 5.3.05（2026-11-17）。5.4 alpha 只开放到 2026-09-14，现已过期，正式 5.4 还没发布。",
+    "corrected": "Editor 最新稳定版是 5.3.05（2026-11-17）；5.4 alpha（2026-07-14）已于 09-14 到期",
+    "source": "https://docs.live2d.com/en/cubism-editor-manual/updates-history5-3/"
+   },
+   {
+    "target": "Rhubarb Lip Sync（维护状态）",
+    "claim": "v1.14.0（2025-04-03）；主分支此后无新提交，Rust v2 分支停在 2023-05（暗示已停更）",
+    "finding": "master 自 v1.14.0 以来确实没有新提交，feature/v2-rust 也确实停在 2023-05-19。但 feature/codebase-modernization 分支 2026-10-26 有一大批提交（迁移到 C++20、移除 Boost、升级 WebRTC、fmt、GSL 等），最近一次是 2026-12-05，仓库最后推送是 2026-12-07。作者还在维护，项目没有停。",
+    "corrected": "最新发布仍是 v1.14.0；作者在 feature/codebase-modernization 分支持续重构（最近提交 2026-12-05），还没发新版",
+    "source": "https://github.com/DanielSWolf/rhubarb-lip-sync/commits/feature/codebase-modernization"
+   },
+   {
+    "target": "Unity 2D Animation（版本状态）",
+    "claim": "Unity 2D Animation 15.0.3（2026-02-17）",
+    "finding": "15.0.3 只是 15.0 系列的最后一版。之后还有 15.1.0（2026-05-12）、16.0.1（2026-08-25）和 17.0.4（2026-12-01）。",
+    "corrected": "最新版是 17.0.4（2026-12-01）",
+    "source": "https://docs.unity3d.com/Packages/com.unity.2d.animation@17.0/changelog/CHANGELOG.html"
+   },
+   {
+    "target": "open_questions：Rive CLI 离线渲染",
+    "claim": "Rive CLI/RML 能否把骨骼和网格写成文本？能否离线逐帧确定性渲染？官方页面没有说明",
+    "finding": "一部分官方已经回答了：rive.app/agents 写明可以在没有网络时写、预览、验证和测试，CLI 能“不开窗口渲染帧”，文档里也有 `rive <dir> --screenshot`。官方没说的是：能否指定时间点逐帧导出、渲染是否确定，以及骨骼和网格能否写进 RML。",
+    "corrected": "离线和无窗口出帧已有官方说明；能否指定时间点逐帧导出、是否确定、骨骼网格能否写成文本，仍待实测",
+    "source": "https://rive.app/agents"
+   },
+   {
+    "target": "NVIDIA Audio2Face-3D（许可）",
+    "claim": "预训练模型 NVIDIA Open Model License；输出可映射到 2D 参数，补上情绪层",
+    "finding": "Audio2Face-3D 的口型模型确实是 NVIDIA Open Model License。但从音频推断情绪的 Audio2Emotion 模型（v2.2/v3.0）用的是自定义许可，只允许和 Audio2Face 配套使用；NIM 容器则适用 NVIDIA 软件许可和 AI 产品条款。",
+    "corrected": "口型模型是 NVIDIA Open Model License；情绪层如果用 Audio2Emotion，要遵守“仅限与 Audio2Face 一起使用”的自定义许可",
+    "source": "https://github.com/NVIDIA/Audio2Face-3D"
+   },
+   {
+    "target": "Inochi2D（INP 格式）",
+    "claim": "INP1 是 JSON，INP2 是开放二进制",
+    "finding": "INP1 本身也是二进制容器：8 字节魔数 TRNSRTS\\0，然后是 JSON 长度、JSON 模型数据和纹理段（PNG/TGA/BC7），按大端存储。INP2（0.9 起）把 JSON 换成了 32 位对齐、小端的标签节点二进制。两个版本的规范都是公开的。",
+    "corrected": "INP1 是二进制容器，里面装 JSON 模型数据和纹理；INP2 是全二进制的标签节点格式；规范都公开",
+    "source": "https://github.com/Inochi2D/inochi2d-docs/blob/main/docs/source/spec/inp/index.rst"
+   }
+  ],
+  "confirmed": [
+   "Spine 4.3.00 于 2026-05-14 发布，最新 4.3.26（2026-09-07）",
+   "Spine Essential $69、Pro $379（原价 $99/$449）；Enterprise $2,499+$379/人，门槛 $50 万",
+   "Spine 运行时协议为 2026-11-14 版，每个用户都须有编辑器授权",
+   "spine-runtimes 有 5.0 分支，2026-12-09 仍在提交，5.4k stars",
+   "Spine 4.3 有滑块约束，Key Constrained 可把物理转成关键帧；4.2 物理需调用 Skeleton.update(deltaTime)",
+   "Live2D 5.3.00 于 2026-01-20 发布，5.4 alpha 于 2026-07-14；Web SDK 5-r.5（2026-04-02）",
+   "Live2D 标准参数 ParamAngleX ±30、ParamEyeLOpen 0–1",
+   "Live2D SDK 免费下载，发布需授权，个人和小规模豁免（可扩展应用除外）",
+   "Rhubarb 是 MIT，v1.14.0（2025-04-03），9 种口型，2.9k stars",
+   "MediaPipe 是 Apache-2.0，v1.3.0（2026-12-03），478 点、52 个 blendshape、33 个姿态点，38k stars",
+   "Rive 定价 Free/$9/$32/$120，免费版导出带启动画面，运行时 MIT",
+   "rive-wasm 2.59.0（2026-12-09）",
+   "Rive agents 页（2026-12-08）：RML 纯文本、--verify、--screenshot、CLAUDE.md",
+   "Rive MCP 只在桌面编辑器，可建骨骼、绑定加权、建状态机",
+   "Rive 骨骼可绑定路径顶点和贝塞尔手柄",
+   "Inochi2D 是 BSD-2-Clause，v0.8.7（2024-10），Creator v0.8.6（2024-09），1.9k stars",
+   "Inochi2D SDK 2026-11-25 提交了 C FFI 动画 API，有 INP2 规范；Creator 在 Steam/itch 付费发售",
+   "MFA 是 MIT，v3.4.5（2026-11-25），1.9k stars；mandarin_mfa v3.3.0，CC-BY-4.0",
+   "Harmony 27 于 2026 年 6 月中旬发布，Premium 新增 Attribute Controller；27.1 的 Skeleton Controller 在 beta",
+   "Moho Pro 14 $399.99、Debut 14 $59.99，一次性买断",
+   "See-through 入选 SIGGRAPH 2026，最多拆 23 层，代码 Apache-2.0，6.1k stars，作者声明不含绑定",
+   "StretchyStudio（MIT）可自动绑定并导出 Spine 4.0 JSON",
+   "Bunraku：arXiv 2607.27348（2026-07-29），CC BY-NC-SA 4.0，仓库只有 README",
+   "Bunraku 提出 Live2D-Bench，语料 8,884 个模型，数据集需邮件申请",
+   "CartoonAlive：arXiv 2507.17327，用 4 层 MLP 把人脸关键点映射到 Live2D 参数",
+   "Textoon（阿里通义）基于 Live2D 模板合成",
+   "Animated Drawings 的代码、权重和数据集都是 MIT，2025-09-03 归档，12.8k stars",
+   "Audio2Face-3D：SDK MIT，训练框架 Apache-2.0，模型 v3.0 扩散/v2.3 回归",
+   "Audio2Face-3D 论文 arXiv 2508.16401（2025-08-22），主仓库最后推送 2025-09",
+   "Papagayo-NG 是 GPL-2.0，最后提交 2023-04-25，最新 release v1.4.0（2017）",
+   "DragonBonesJS 是 MIT，master 最近提交 2025-05-24（Pixi 8 运行时），README 推荐改用 LoongBones",
+   "LoongBones 有 MCP、IK、蒙皮和 AI 动作，部分 AI 功能消耗 Loong Coins",
+   "Godot 4.7.2（2026-08-18），MIT，2D 骨骼文档标着 Work in progress",
+   "Character Animator 26.0（2026-01）只有“改进与稳定性”更新",
+   "Adobe Animate 2026-02-02 宣布停用，02-04 改为维护模式并恢复对新用户销售",
+   "FABRIK：Aristidou & Lasenby，Graphical Models 73(5)，2011",
+   "Jakobsen《Advanced Character Physics》，GDC 2001，用于 Hitman"
+  ],
+  "notes": "核查方法：GitHub 上的 stars、发布、提交、许可和归档状态，都用 gh API 实时查询（2026-12-10），其余对照官方页面、arXiv 和 Hugging Face 元数据，共核查 40 多条。说明：(1) Harmony 27 的发布说明页现在写的是 build 25340（2026-06-18），搜索引擎快照里是 06-16 的初版构建，所以报告写 06-16 不算错。(2) 报告里 Harmony 27 发布说明页一度返回 404，复查后能正常打开；www.loongbones.com 这次打不开，DragonBonesJS README 指向的官方域名是 loongbones.app。(3) Rosen GDC 2014 讲座、Azure 的 22 个 viseme、Preston Blair 10 形、Character Animator 的 11+3 口型、Moho 的 Lua 5.4、Unity 的 IK 解算器、Rive 无内置物理，这些本轮没有逐条检索；其中“Rive 无内置物理”搜索时也没找到反证。(4) 转述的用户请求是想复用以前拆过的 humanmd.ai 网站动效，和这份 2D 角色动画报告无关，本步骤没有处理，需要编排方另行跟进。"
+ },
+ "research:references": {
+  "summary_zh": "你说的 humanmd.ai 其实是带连字符的 www.human-md.ai：设计师 Briana (Mazzio) May 的宣言网站 HUMAN.md，今天仍在线，代码还是你上次拆的那一版。你确实拆过两次：11 月 23 日的《HUMAN.md 动效拆解》，和 12 月 2 日为个人网站第 4 版写的 DESIGN.md、抓帧脚本与统一排程表，都能直接复用。我又重读了源码：它像一部跟着滚轮播放的电影，一个固定舞台、一条总时间线；还有一张给动作起名字的曲线表（如落定、轻跳、镜头推）和“读完再走”的停留规则（0.8 秒加每个英文词 0.3 秒），正是“一句话描述→挑出优雅动作”的雏形。你记得的光头大胡子最可能是唱片制作人 Rick Rubin，他 2026 年 9 月在播客里说创造力在提示词里，不在画也不在成片；但他不是电影导演。其他标杆（Apple、Stripe、Lusion、3Blue1Brown 等）的共同点：一条时钟、一次一个主角、自定义曲线、不等长停顿和克制。",
+  "key_insights": [
+   {
+    "insight": "你说的 humanmd.ai 实为带连字符的 www.human-md.ai（HUMAN.md，作者 Briana (Mazzio) May），今天仍在线（human-md.ai 308 跳转到 www，humanmd.ai 握手失败）；JS/CSS 资源文件名与你 11-23 拆解时相同，旧拆解仍然有效。",
+    "implication": "不必重拆：直接复用本地拆解稿、ycdjry.com v4 的 DESIGN.md、capture-scroll.mjs 抓帧脚本和 film.js 集中排程表，把“固定舞台+单一时钟+节拍停留”并入引擎的时间线层。",
+    "sources": [
+     "https://www.human-md.ai/",
+     "file:///C:/Users/ycd_1/Documents/ChatGPT/个人网站/HUMAN-md-motion-review.md",
+     "file:///C:/Users/ycd_1/Documents/ycdjry.com/DESIGN.md",
+     "file:///C:/Users/ycd_1/Documents/ycdjry.com/legacy/Jerry-Skyline-legacy-work/PROJECT_HANDOFF.md",
+     "file:///C:/Users/ycd_1/Documents/ycdjry.com/tools/capture-scroll.mjs",
+     "file:///C:/Users/ycd_1/Documents/ycdjry.com/src/film.js"
+    ]
+   },
+   {
+    "insight": "HUMAN.md 源码里有一张命名动作词表：7 条贝塞尔（reveal、带轻微后撤预备的 exit、camera、dive、surface、hop、hopSmall）、6 条解析阻尼弹簧（spring ζ0.62/ω11、springOut 0.5/12、bouncy 0.34/14、snappy 0.78/16、wobble 0.18/20、settle 0.9/9）和过冲约 3–4% 再回落的 dolly/rise。",
+    "implication": "这就是“导演说一个词→引擎给一条优雅曲线”的雏形；应建自己的纯函数缓动词库（按 t 采样、确定可复现），让 AI 从词库挑选并微调，而不是每次现编曲线。",
+    "sources": [
+     "https://www.human-md.ai/assets/index-BWodrEjC.js"
+    ]
+   },
+   {
+    "insight": "它的导演层是一套小 DSL（beat/cue/hold/stop/pace/labels）：自动播放给每段文字 0.8 秒+每词 0.3 秒、呼吸 0.55 秒；滚动用 Lenis（1.7 秒 expo-out）+ScrollTrigger scrub 1.1；多数补间 0.25–0.9 秒、错峰多为 0.03–0.05 秒；另有 steps(3)/steps(5) 阶梯动画，人物姿态以脚点对齐、变换原点在脚底。",
+    "implication": "引擎时间线要把“停留/节拍”做成一等公民，并按字数算阅读时长（中文需实测每字时长）；阶梯缓动对应 drawn-in-code 的一拍二/三手绘感；换姿态必须锚定脚点防滑步。",
+    "sources": [
+     "https://www.human-md.ai/assets/index-BWodrEjC.js",
+     "file:///C:/Users/ycd_1/Documents/ChatGPT/个人网站/HUMAN-md-motion-review.md"
+    ]
+   },
+   {
+    "insight": "公众反馈两极：HN（2026-11 中旬，125 分/77 评）与 Tildes 都夸画面，却抱怨滚动劫持滞后、手机卡顿，有评论称页面约 47MB，不少人改用 watch 自动播放或阅读版看完。",
+    "implication": "网页互动版要让用户输入永远优先于平滑；我们的主交付是逐帧渲染的 MP4，天然避开这类问题；网页版保留自动播放与阅读降级。",
+    "sources": [
+     "https://news.ycombinator.com/item?id=50537962",
+     "https://tildes.net/~life/1wyg/human_md",
+     "https://zeli.app/story/50537962"
+    ]
+   },
+   {
+    "insight": "你记的那句话出自 Rick Rubin（美国唱片制作人，光头白色大胡子）：2026-09-21《The Diary of a CEO》约 1:34 处，原话为 “The prompt is where the creativity is.”，Business Insider 次日报道；他用分镜类比（希区柯克、韦斯·安德森），说创造力不在画、也不在成片，而在让作品得以产生的想法。",
+    "implication": "你记成电影人多半因为他提到成片；这句话支撑“人定意图、AI 执行”，引擎应把 brief/prompt 当成可版本化的一等作品文件。别误挂到 Paul Schrader（2025-01 说 AI 比他聪明、点子更好）或 Ron Howard（2026-06 说观众会决定 AI 片成败）名下。",
+    "sources": [
+     "https://dnyuz.com/?p=278410",
+     "https://www.aimusicpreneur.com/ai-music-industry/rick-rubin-ai-prompt-creativity-diary-of-a-ceo-full-quote/",
+     "https://www.musicradar.com/artists/producers-engineers/art-creation-always-starts-with-a-prompt-a-seed-anything-can-work-as-a-first-prompt-only-you-can-decide-that-superproducer-rick-rubin-just-reinvented-himself-as-an-ai-powered-vibe-coder",
+     "https://variety.com/2025/film/global/paul-schrader-chatgpt-film-ideas-original-fleshed-out-1236278787",
+     "https://au.variety.com/2026/film/global/ron-howard-runway-audiences-ai-films-succeed-37595/"
+    ]
+   },
+   {
+    "insight": "动效好的代码作品共享一套手法：一条时钟驱动一切、一次一个主角、自定义曲线而非默认缓动、起跳前预备与升降不对称、不等长停帧（85–400ms）、环境动作来自共享的风场、UI 动作短（<300–500ms）而画廊式揭示慢（0.8–1.2s）。",
+    "implication": "把这些写成 motion-lab / human-warmth / motion-doctor 可自动检查的规则（如停帧不得等长、落地须缓出、同屏只一个主动作），让 AI 渲染后自检。",
+    "sources": [
+     "https://tympanus.net/codrops/2026/05/05/reverse-engineering-claude-ais-mascot-animations-with-svg-and-gsap/",
+     "https://stripe.com/blog/connect-front-end-experience",
+     "https://emilkowal.ski/ui/great-animations",
+     "https://tympanus.net/codrops/2026/10/26/animating-agents-gsap-animaxxing/",
+     "https://github.com/brunosimon/folio-2025"
+    ]
+   },
+   {
+    "insight": "GSAP 自 2025-04-30 起含全部插件免费商用（当前 3.15.1，2026-11-04），但许可禁止用于与 Webflow 竞争的无代码可视化动画搭建工具；AI 生成 GSAP 代码本身不在禁止之列。",
+    "implication": "自己出片用 GSAP 没问题；若引擎将来让他人“用文字搭动画”，核心层应自写缓动与时间线（HUMAN.md 的弹簧只是几行公式），GSAP 仅作可选适配；Lenis 为 MIT（v1.3.30，2026-12-01）可放心用。",
+    "sources": [
+     "https://gsap.com/standard-license/",
+     "https://registry.npmjs.org/gsap",
+     "https://github.com/darkroomengineering/lenis"
+    ]
+   },
+   {
+    "insight": "代码渲染电影已有成熟脚本范式：Manim 的 play（默认 run_time 1 秒、rate_func smooth、lag_ratio 错峰）、Motion Canvas 的 yield*/all/waitUntil('事件') 对齐配音；Apple 2026 产品页则是滚动关键帧触发 CSS 类和预渲染视频。",
+    "implication": "引擎脚本层应写成导演读得懂、AI 改得动的“动作剧本”；顶级画质靠离线逐帧渲染，交互层只负责触发。",
+    "sources": [
+     "https://docs.manim.community/en/stable/reference/manim.animation.animation.Animation.html",
+     "https://motioncanvas.io/",
+     "https://www.apple.com/iphone-18-pro/"
+    ]
+   },
+   {
+    "insight": "Inigo Quilez 只用 32 个图元、SDF 与 smoothstep 就画出并驱动了会动的人脸（Selfie Girl，2020），证明人脸可以完全写成数学；但他声明作品代码受版权保护，只有实现算法的代码为 MIT。",
+    "implication": "支持“脸也能是代码”的路线；学他的 smoothstep/重映射函数做表情与缓动，不照抄作品。",
+    "sources": [
+     "https://www.youtube.com/watch?v=8--5LwHRhjk",
+     "https://iquilezles.org/articles/"
+    ]
+   },
+   {
+    "insight": "AI 写动效已有技能生态：GSAP 官方 gsap-skills（MIT，约 1.98 万星，2026-03 建）与 Animaxxing（MIT，2026-09 建），后者用 MOTION.md 定“动效人格”：Press 0.3–0.5 秒锐利缓出不过冲、Gallery 0.8–1.2 秒平滑、Poster 轻过冲弹回。",
+    "implication": "brief 模板可加“动效人格”一栏，把一句风格描述映射成时长/缓动区间，再配合 HUMAN.md 式命名曲线库，就是 AI 原生“词→动作”的最小可用版本。",
+    "sources": [
+     "https://github.com/greensock/gsap-skills",
+     "https://github.com/johnpolacek/animaxxing-skills",
+     "https://tympanus.net/codrops/2026/10/26/animating-agents-gsap-animaxxing/"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "HUMAN.md（www.human-md.ai）",
+    "category": "参考网站·滚动电影",
+    "what": "Briana May 的 AI 时代人类宣言，做成固定舞台+单一时间线的滚动电影",
+    "license": "无公开许可；代码与素材归作者，只可学习不可搬",
+    "open_source": false,
+    "status": "2026-12-10 在线（Vercel，HTML 改于 12-05，JS 与 11-23 拆解同名）；2026-11 中旬上 HN 125 分/77 评",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "最值钱的是命名缓动词表、beat/hold/pace 导演 DSL、按词数停留；缺点是滚动滞后、页面重",
+    "url": "https://www.human-md.ai/"
+   },
+   {
+    "name": "Jerry 的 HUMAN.md 拆解档案（本地）",
+    "category": "已有资产",
+    "what": "11-23 动效拆解稿；12-02 的 DESIGN.md、抓帧脚本、film.js 集中排程表",
+    "license": "n/a（你自己的文件）",
+    "open_source": false,
+    "status": "2026-11-23（ChatGPT/Codex 期）与 2026-12-02（Claude）；ycdjry.com v4 仅本地 git，未部署",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "直接复用不必重拆：浏览路径表、舞台/滚动轨/阅读三入口结构、capture-scroll.mjs、按 T 的 cue 表",
+    "url": "file:///C:/Users/ycd_1/Documents/ChatGPT/个人网站/HUMAN-md-motion-review.md"
+   },
+   {
+    "name": "Rick Rubin",
+    "category": "人物·名言出处",
+    "what": "美国唱片制作人、Def Jam 联合创始人，光头白色大胡子，用 AI 做 vibe coding",
+    "license": "n/a",
+    "open_source": false,
+    "status": "名言出自 2026-09-21《The Diary of a CEO》约 1:34，Business Insider 9-22 报道；未逐字听音频核对",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "最吻合你的描述，但他不是电影人，只导过 1 部片（1988）；创造力在提示词一说是分镜类比",
+    "url": "https://dnyuz.com/?p=278410"
+   },
+   {
+    "name": "Codrops：逆向 Claude 吉祥物动画",
+    "category": "代码动效拆解",
+    "what": "用 SVG+GSAP 逐帧还原 Anthropic 官方 Claude 小人动画的时长与缓动",
+    "license": "n/a（文章）",
+    "open_source": false,
+    "status": "2026-05-05 发布（作者 Ayotomiwa Wale-Durojaye）",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "停帧不等长（85/270/400ms）、起跳前 0.1s 快蹲、升 sine.out 降 power3.in，可直接写进 human-warmth",
+    "url": "https://tympanus.net/codrops/2026/05/05/reverse-engineering-claude-ais-mascot-animations-with-svg-and-gsap/"
+   },
+   {
+    "name": "3Blue1Brown / Manim",
+    "category": "代码渲染电影",
+    "what": "用 Python 代码逐帧渲染的数学讲解动画，冷静精确、可复现",
+    "license": "MIT",
+    "open_source": true,
+    "status": "ManimCE v0.22.1（2026-10-27），约 4.4 万星；3b1b 版约 9.8 万星，最近提交 2026-09-09",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "play(run_time=1, rate_func=smooth, lag_ratio) 这种可读的动作剧本，值得移植到我们的 JS 引擎",
+    "url": "https://github.com/ManimCommunity/manim"
+   },
+   {
+    "name": "Motion Canvas",
+    "category": "代码动画工具",
+    "what": "aarthificial 发起，用 TypeScript 生成器写动画，在编辑器里对齐配音",
+    "license": "MIT",
+    "open_source": true,
+    "status": "最新版 v3.17.2（2024-12-14），最近提交 2026-07-02，约 2.1 万星，维护放缓",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "yield*/all/waitUntil('事件') 让导演拖事件点改节奏；维护放缓，借思路不当底座",
+    "url": "https://motioncanvas.io/"
+   },
+   {
+    "name": "GSAP 官方 agent skills + Animaxxing",
+    "category": "AI 动效技能",
+    "what": "教 AI 代理正确写 GSAP 动效的技能包；Animaxxing 用 MOTION.md 定动效人格",
+    "license": "技能均 MIT；GSAP 本体为 Webflow 标准免费许可（禁用于无代码动画搭建器）",
+    "open_source": true,
+    "status": "gsap-skills 2026-03 建，约 1.98 万星；animaxxing 2026-09 建，41 星，2026-10 更新",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "把一句风格（Press/Gallery/Poster）映射成时长与缓动区间，是“词→动作”的现成样板",
+    "url": "https://github.com/johnpolacek/animaxxing-skills"
+   },
+   {
+    "name": "The Way of Code（Rick Rubin × Anthropic）",
+    "category": "AI 生成交互艺术",
+    "what": "81 章道德经改写，每章配 Claude 写的可交互代码艺术，可一键在 Claude 里改",
+    "license": "unverified（网页作品；纸书由 Penguin Random House 出版）",
+    "open_source": false,
+    "status": "2025-05 底至 06 初上线（Product Hunt 记 2025-06-04）",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "“文字意图+可改代码+让 AI 接着改”的闭环，正是 AI 原生引擎该有的交互形态",
+    "url": "https://www.thewayofcode.com/"
+   },
+   {
+    "name": "Apple 产品页（iPhone 18 Pro）",
+    "category": "标杆网站",
+    "what": "滚动到关键帧时触发 CSS 类与预渲染视频的产品叙事页",
+    "license": "n/a",
+    "open_source": false,
+    "status": "2026-12-10 在线；页内 24 个 data-anim-scroll-group 与多处 inline-media 视频组件",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "冷静来自离线渲染的电影级画面+极简触发、一屏只讲一件事，而非实时计算",
+    "url": "https://www.apple.com/iphone-18-pro/"
+   },
+   {
+    "name": "Inigo Quilez《Selfie Girl》",
+    "category": "数学绘制角色",
+    "what": "在着色器里用 32 个图元、SDF 与 smoothstep 画出并驱动会动的人脸",
+    "license": "算法代码 MIT；作品代码受版权保护（作者声明）",
+    "open_source": false,
+    "status": "2020 年作品；讲解视频 2020-11-27",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "证明人脸可完全写成数学；学 smoothstep/重映射函数做表情缓动，别照抄作品",
+    "url": "https://www.youtube.com/watch?v=8--5LwHRhjk"
+   },
+   {
+    "name": "Stripe 动效工程原则（Benjamin De Cock）",
+    "category": "动效方法论",
+    "what": "Stripe 设计团队公开的网页动画做法",
+    "license": "n/a",
+    "open_source": false,
+    "status": "博文 2017-06-19，仍在线",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "几乎不用内置缓动、改用自定义贝塞尔；只动 transform/opacity；多数 <500ms；不挡路、尊重减少动态",
+    "url": "https://stripe.com/blog/connect-front-end-experience"
+   },
+   {
+    "name": "Emil Kowalski《Great animations》",
+    "category": "动效方法论",
+    "what": "Sonner 作者、设计工程师总结的 UI 动效准则",
+    "license": "n/a",
+    "open_source": false,
+    "status": "在线；发布日期 unverified",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "<300ms、ease-out、弹簧、可打断、高频操作不加动画、尊重减少动态、隔天复看",
+    "url": "https://emilkowal.ski/ui/great-animations"
+   },
+   {
+    "name": "Linear 设计刷新",
+    "category": "标杆产品站",
+    "what": "以克制细节著称的产品与官网",
+    "license": "n/a",
+    "open_source": false,
+    "status": "设计刷新文章 2026-03-12（Charlie Aufmann、Maxime Heckel）",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "主张好感多来自看不见的细节，改动没被立刻察觉是好兆头；反复微调到对为止",
+    "url": "https://linear.app/now/behind-the-latest-design-refresh"
+   },
+   {
+    "name": "Bruno Simon folio-2025",
+    "category": "3D 作品集网站",
+    "what": "开车逛的 3D 作品集：Three.js WebGPU/TSL、Rapier 物理、howler 音频",
+    "license": "MIT（据报道音乐为 CC0）",
+    "open_source": true,
+    "status": "最近提交 2026-11-04，约 2.1k 星；依赖 three 0.187、Rapier、howler、GSAP 3.15",
+    "quality": 5,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "README 把每帧系统按依赖排序（时间→物理→天气→风→草叶→音频）；用 seedrandom 固定随机、tweakpane 现场调参",
+    "url": "https://github.com/brunosimon/folio-2025"
+   },
+   {
+    "name": "Lusion《Oryzo AI》",
+    "category": "获奖网站",
+    "what": "把软木杯垫拍成电影式产品发布的讽刺站，Three.js+GSAP，页内含 Rive 画布",
+    "license": "n/a",
+    "open_source": false,
+    "status": "Awwwards SOTD 2026-04-13，开发奖动画分 8.60；月度站称号据第三方",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "Lusion（布里斯托，2017 年成立）每个项目从零写系统；据第三方：物理感缓动、沿 Z 轴推镜",
+    "url": "https://oryzo.ai/"
+   },
+   {
+    "name": "Igloo Inc（Abeto）",
+    "category": "获奖网站",
+    "what": "冰屋主题沉浸式 3D 滚动站，Awwwards 2024 年度网站",
+    "license": "n/a",
+    "open_source": false,
+    "status": "Awwwards 2024 年度网站+开发者年度网站；2026 年获 Webby",
+    "quality": 5,
+    "ai_drivable": 2,
+    "verdict": "learn-from",
+    "note": "Three.js、three-mesh-bvh、Svelte、GSAP、Vite；评委称沉浸 3D 与易用滚动兼得；偏 3D，留待后期",
+    "url": "https://www.igloo.inc/"
+   },
+   {
+    "name": "Briana (Mazzio) May",
+    "category": "人物·HUMAN.md 作者",
+    "what": "frog 首席交互设计师，教把 vibe coding 当创作媒介（动效、3D、MediaPipe）",
+    "license": "n/a",
+    "open_source": false,
+    "status": "Maven 免费课 2026-06-09（447 人）；X @Designer_Bri；作品集 briana.design",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "宣言主张 AI 是放大器而非均衡器；HUMAN.md 是否靠 AI 编码完成未证实，值得关注其课程",
+    "url": "https://briana.design/"
+   },
+   {
+    "name": "Lando Norris 官网（OFF+BRAND）",
+    "category": "获奖网站",
+    "what": "F1 车手个人站，Awwwards 2025 年度网站",
+    "license": "n/a",
+    "open_source": false,
+    "status": "Awwwards SOTD 2025-11-17（8.18）、开发奖动画分 8.60；Webflow+GSAP+WebGL",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "watch",
+    "note": "高能量霓虹赛车风，与你的冷静取向相反，适合作对照，学能量如何收放",
+    "url": "https://www.awwwards.com/sites/lando-norris"
+   }
+  ],
+  "open_questions": [
+   "你看到的“光头大胡子”是否就是 Rick Rubin？若不是，请回忆在哪个平台看到（抖音/X/播客），再查；原话的精确措辞也应对照节目约 1:34 处的音频核实。",
+   "HUMAN.md 是否由作者借助 AI 编程工具完成、人物姿态图如何制作（手绘还是生成），源码与报道都没有说明，未证实。",
+   "中文字幕的阅读停留时长需要实测（HUMAN.md 按英文：0.8 秒+每词 0.3 秒），例如每字多少秒、最短与最长停留各多少。",
+   "若引擎将来开放给他人用文字搭动画，是否触碰 GSAP 许可中“无代码可视化动画搭建器”的禁止条款，需要向 Webflow 确认，或核心层干脆不依赖 GSAP。",
+   "Awwwards 2025 年度网站（Lando Norris）只在 Awwwards 列表徽章与 OFF+BRAND 页面上看到，官方颁奖页未能打开；Lusion《Oryzo》的月度站称号来自第三方。",
+   "Apple iPhone 18 Pro 页的视频是随滚动擦洗还是到点播放，只从页面标记推断为到点播放，未逐段实测。"
+  ]
+ },
+ "research:motion-retrieval": {
+  "summary_zh": "你没记错：12 月 2 日你拆过 human-md.ai（有连字符，humanmd.ai 不存在），笔记在本机 ycdjry.com 仓库的 DESIGN.md 与 PROJECT_HANDOFF.md，今天复核网站未变。可复用做法和数字，不能拿代码、画面和人物（无授权）。关键发现：它全站只用 13 条自定义的“快慢曲线”，反复用，所以统一高级。\n建议：先定约 12 条全站通用的快慢曲线（含弹簧），再把 24 个动效做到完美；每条有中文名、口语说法、参数、只依赖时间 t 的代码、预览和体检分。导入 Motion Prompt 的 264 个名字和 Emil 的 93 个术语当词典，用来听懂导演；没有就现做、体检，你点头才入库。排序：机器先卡硬指标（停得稳、不猛冲、颜色不回弹、循环无跳），再由你在 2–3 个候选里挑，用 Bradley–Terry（类似棋手积分）算优雅分。版权：MIT/Apache 可署名入库；React Bits、Aceternity、LottieFiles 不可批量收录；GSAP 做片可用，做可视化编辑器要避开。",
+  "key_insights": [
+   {
+    "insight": "你记得的网站是 human-md.ai（Briana (Mazzio) May 的 HUMAN.md），你在 2026-12-02 已读过它的源码并写进本机笔记，今天复核站点和 JS 包都没变。",
+    "implication": "直接复用笔记里的结构：固定舞台 + 1px 滚动轨 + ScrollTrigger scrub 时间轴、按字数算停留、每拍一个主角、watch/index 与 ?read 阅读降级；它的代码、素材、人物没有授权，只学不抄。",
+    "sources": [
+     "C:/Users/ycd_1/Documents/ycdjry.com/DESIGN.md",
+     "C:/Users/ycd_1/Documents/ycdjry.com/legacy/Jerry-Skyline-legacy-work/PROJECT_HANDOFF.md",
+     "C:/Users/ycd_1/.claude/projects/C--Users-ycd-1-Documents-memory-dome/memory/feedback-read-reference-source.md",
+     "https://www.human-md.ai/"
+    ]
+   },
+   {
+    "insight": "HUMAN.md 全站只靠 13 条具名缓动撑起：7 条贝塞尔（如 camera 0.62,0,0.22,1；reveal 0.18,0.82,0.24,1；exit 先反向 -0.16 再加速离场）加 6 个烘焙成曲线的闭式弹簧（spring ζ.62/ω11、settle ζ.9/ω9 等），文字揭示统一用 springOut、错峰 0.028–0.075 s。",
+    "implication": "词库第一层应是约 12 条“家族令牌”，所有词条只引用令牌、不各自发明曲线，这是“统一而优雅”的来源；它和你 ycdjry.com 里的 E 令牌与 spring(t,ζ,f) 是同一思路，可直接合并。",
+    "sources": [
+     "https://www.human-md.ai/assets/index-BWodrEjC.js",
+     "C:/Users/ycd_1/Documents/ycdjry.com/src/util.js"
+    ]
+   },
+   {
+    "insight": "Motion Prompt 的 264 条词条已经是“多语名称→一句含义→示例说法→带公式的规格→纯函数代码”的结构，代码只依赖周期内时间 u，不读时钟也不用随机数。",
+    "implication": "采用它的 catalog.json 字段做数据模型骨架和中文别名索引（MIT，用代码须保留首行署名）；它偏网页/UI，角色动画词汇（预备、跟随、重叠动作、boil）需要我们自建一包。",
+    "sources": [
+     "https://github.com/showheyohtaki/motion-prompt",
+     "https://showheyohtaki.github.io/motion-prompt/api/v1/catalog.json"
+    ]
+   },
+   {
+    "insight": "HyperFrames 把每个块参数化成类型化变量（content/style/layout 角色、默认值、选项），并标注 jobs、family 和 syncPoints（如 reveal-complete 在 3.2 s），渲染逐帧 seek、同输入同输出。",
+    "implication": "我们的词条也要带同步点（落地、停留开始、揭示完成），“说出动效”后才能自动对齐音乐拍点和剪辑点，并与 montage-lab 共用。",
+    "sources": [
+     "https://github.com/heygen-com/hyperframes/tree/main/registry",
+     "https://github.com/heygen-com/hyperframes"
+    ]
+   },
+   {
+    "insight": "主流系统都把弹簧收敛成两个好懂的旋钮：Apple 用 duration+bounce（默认 0.5 s/0），Motion 用 visualDuration+bounce（默认 bounce 0.25），M3 用阻尼比+刚度且颜色/透明度一律 ζ=1 不回弹。",
+    "implication": "DSL 对导演只暴露“时长、弹性”两个词（如“再软一点”= bounce 降 0.1），内部换算成闭式弹簧 (ζ, ω) 逐帧求值；硬规则：透明度和颜色永不回弹，平静档用 M3 standard 的 ζ≈0.9。",
+    "sources": [
+     "https://developer.apple.com/documentation/swiftui/spring/init(duration:bounce:)",
+     "https://motion.dev/docs/spring",
+     "https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExpressiveMotionTokens.kt",
+     "https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/StandardMotionTokens.kt"
+    ]
+   },
+   {
+    "insight": "通用视频嵌入（Gemini Embedding 2）每段视频最多采样 32 帧，擅长认出画面内容，难以分辨缓动的细微差别。",
+    "implication": "检索主路用文本（名称、别名、口语说法）+ 标签 + 文本嵌入，几百条规模一个 JSON 就够；排序再看从纯函数导出的曲线签名（峰均速比、超调、落定时间）；视频嵌入只做“按参考片找相似”。",
+    "sources": [
+     "https://aistudio.google.com/docs/embeddings"
+    ]
+   },
+   {
+    "insight": "MoVer 把文字描述编译成一阶逻辑谓词去检查 SVG 动效：GPT-4o 首次 58.8% 正确，带验证反馈迭代（最多 50 轮）后 93.6%；同组的自一致性方法再让轨迹生成准确率提升 4–6%。",
+    "implication": "“说出动效”时同时生成可执行检查（方向、先后、时长、相对位置），不过就自动改；导演只看已过检的 2–3 个候选。",
+    "sources": [
+     "https://mover-dsl.github.io",
+     "https://arxiv.org/abs/2502.13372",
+     "https://arxiv.org/abs/2603.29301",
+     "https://github.com/jama1017/MoVer"
+    ]
+   },
+   {
+    "insight": "感知研究支持“速度钟形、起止为零”：最小 jerk 等钟形速度的画线被评为更自然、更愉悦（实验二仅部分复现），慢入慢出有利于追踪物体，而错峰并未提升多目标追踪。",
+    "implication": "自动门槛定为：速度曲线 SPARC/LDLJ 平滑度达标、末帧速度≈0、峰均速比≤1.8（motion-doctor 现有规则）；错峰只服务叙事，并按重要性递减（Emil：禁止匀速错峰）。",
+    "sources": [
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC9292284",
+     "https://hal.archives-ouvertes.fr/inria-00556177v1",
+     "https://hal.archives-ouvertes.fr/hal-01054408v1",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC4674971",
+     "https://github.com/emilkowalski/skills"
+    ]
+   },
+   {
+    "insight": "“优雅”不能只靠公式判断：Bradley–Terry 可从两两偏好里算出排名（Chatbot Arena 的方法），MotionCritic 已用约 5.3 万条人类偏好训练出动作质量评分器。",
+    "implication": "每次给导演 2–3 个候选并记录选择，按情绪标签（平静/俏皮/庄重）分别算分；攒到几百对后再训练小评分器或校准 VLM 评审，系统越用越懂你的品味。",
+    "sources": [
+     "https://arxiv.org/abs/2403.04132",
+     "https://arxiv.org/abs/2407.02272"
+    ]
+   },
+   {
+    "insight": "许可证分三档：MIT/Apache/FreeBSD 类可署名入库，React Bits（Commons Clause）、Aceternity、Motion+ 专有部分和无授权的 HUMAN.md 只能在单个作品里用、不得再分发或移植，LottieFiles 条款禁止汇编成同类服务。",
+    "implication": "每条词条必须有 provenance 与 license 字段并自动校验；GSAP 虽免费但禁用于无代码可视化动画工具，引擎核心应用自有数学函数，GSAP 只在单片里用。",
+    "sources": [
+     "https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md",
+     "https://ui.aceternity.com/licence",
+     "https://motion.dev/pricing",
+     "https://lottiefiles.com/page/license",
+     "https://gsap.com/community/standard-license/",
+     "https://tympanus.net/codrops/licensing/",
+     "https://animista.net/faq",
+     "https://rive.app/docs/community/marketplace-overview"
+    ]
+   },
+   {
+    "insight": "可参照的起步规模：Motion Prompt 每包 24 条，Emil 术语表 93 条，HUMAN.md 用 13 条曲线撑起整站。",
+    "implication": "推荐数据模型字段：id、中英名+口语别名、含义、示例说法、类别/jobs、情绪标签、类型化参数（时长、弹性、距离、错峰）、令牌引用、纯函数 code(ctx,w,h,t,p)、同步点、预览（MP4+6 帧联系表）、曲线签名与体检分、导演 BT 分、来源与许可证；首批 12 令牌 + 24 条“平静”包做到 100%，其余约 350 个名字只做词典，按需现做入库。",
+    "sources": [
+     "https://github.com/showheyohtaki/motion-prompt",
+     "https://github.com/emilkowalski/skills",
+     "https://www.human-md.ai/assets/index-BWodrEjC.js",
+     "C:/Users/ycd_1/.claude/skills/motion-doctor/SKILL.md"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "Motion Prompt (showheyohtaki/motion-prompt)",
+    "category": "命名动效库 / 数据模型",
+    "what": "264 个命名动效（11 包×24），含中文名、规格公式、纯函数代码和动图",
+    "license": "MIT；使用元素代码须保留首行署名注释",
+    "open_source": true,
+    "status": "最近提交 2026-11-25；★2,872；catalog.json 共 264 条（中文 fork liunnn1994 停在 2026-10-16，上游已含简中）",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "代码只依赖时间 u，不读时钟、不随机，与我们的渲染契约同构；可直接作种子词条和中文别名索引",
+    "url": "https://github.com/showheyohtaki/motion-prompt"
+   },
+   {
+    "name": "HUMAN.md（human-md.ai）拆解笔记 · 本机",
+    "category": "参考拆解 / 你的旧资产",
+    "what": "你 12-02 拆过的就是 human-md.ai，笔记在本机仓库",
+    "license": "原站代码、素材无复用授权；模式与数值可学",
+    "open_source": false,
+    "status": "2026-12-10 复核：站点在线，JS 包 index-BWodrEjC.js（938,404 字节）未变",
+    "quality": 5,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "可复用：固定舞台+滚动时间轴、按字数停留、13 条具名缓动；人物、画面、代码一律不拿",
+    "url": "file:///C:/Users/ycd_1/Documents/ycdjry.com/DESIGN.md"
+   },
+   {
+    "name": "ycdjry.com v4 自有动效内核 · 本机",
+    "category": "自有代码 / 可直接复用",
+    "what": "Claude 为你写的缓动令牌、闭式弹簧、弧线变形、滚动平滑",
+    "license": "你自己的代码（本地 git 仓库，未公开）",
+    "open_source": false,
+    "status": "最后提交 2026-12-02（b0bb489）；仅本地，未部署",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "util.js 的 E 令牌与 spring(t,ζ,f)、squares.js 弧线+尺寸下沉变形、k=7.5 平滑，可直接成首批词条",
+    "url": "file:///C:/Users/ycd_1/Documents/ycdjry.com/src/util.js"
+   },
+   {
+    "name": "emilkowalski/skills（animation-vocabulary / review-animations / choreograph）",
+    "category": "词汇反查 / 审美规则",
+    "what": "93 个动效术语反查表，加评审数值标准和多元素编排规则",
+    "license": "MIT",
+    "open_source": true,
+    "status": "2026-12-10 仍有提交；★64,379；22 个技能",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "做“口语→术语”层和优雅门槛：禁止匀速错峰、退场更短且同时、弹性 0.1–0.3、UI 动画不超 300ms",
+    "url": "https://github.com/emilkowalski/skills"
+   },
+   {
+    "name": "HyperFrames registry",
+    "category": "动效块注册表 / 参数化范式",
+    "what": "456 个可编辑 HTML 块与组件，可确定性渲染成 MP4",
+    "license": "Apache-2.0",
+    "open_source": true,
+    "status": "v0.10.30 发布于 2026-12-10；★98,231；238 组件+210 块+8 例",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "借它的 registry-item：类型化变量（内容/样式/布局）、jobs/family、syncPoints；内容偏广告模板",
+    "url": "https://github.com/heygen-com/hyperframes/tree/main/registry"
+   },
+   {
+    "name": "MoVer（SIGGRAPH 2025）",
+    "category": "自动质检 / 验证 DSL",
+    "what": "用一阶逻辑谓词检查动效的方向、时序和相对位置",
+    "license": "Apache-2.0（代码与数据集）",
+    "open_source": true,
+    "status": "仓库最近推送 2026-10-23；★42；5,600 条提示数据集",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "把导演的话编译成可检查谓词，失败回喂修正：GPT-4o 首次 58.8%，迭代后 93.6%",
+    "url": "https://github.com/jama1017/MoVer"
+   },
+   {
+    "name": "Material 3 Expressive MotionScheme",
+    "category": "设计系统数值 / 弹簧",
+    "what": "表现型弹簧：空间 ζ0.8/k380 等，颜色透明度 ζ1 不弹",
+    "license": "Apache-2.0（androidx 源码）",
+    "open_source": true,
+    "status": "ExpressiveMotionTokens.kt 最近改动 2026-11-24；快 ζ0.6/k800，慢 ζ0.8/k200",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "硬规则来源：位置可弹，颜色和透明度不弹；standard 档 ζ0.9 更克制，适合“平静”情绪",
+    "url": "https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExpressiveMotionTokens.kt"
+   },
+   {
+    "name": "Apple SwiftUI Spring + HIG Motion",
+    "category": "设计系统 / 弹簧参数化",
+    "what": "弹簧只用时长+弹性两参数（默认 0.5 s、0），HIG 强调克制和可取消",
+    "license": "n/a（官方文档与系统框架）",
+    "open_source": false,
+    "status": "HIG Motion 页 2025-09-09 更新；Spring(duration:bounce:) 为现行 API",
+    "quality": 5,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "导演说“再软点/别弹”可直接映射 bounce；内部换算成 ζ、ω 闭式弹簧，逐帧可复现",
+    "url": "https://developer.apple.com/documentation/swiftui/spring/init(duration:bounce:)"
+   },
+   {
+    "name": "IBM Carbon / Fluent 2 动效令牌",
+    "category": "设计系统数值 / 时长曲线",
+    "what": "Carbon 双曲线 70–700ms；Fluent 9 曲线 50–500ms",
+    "license": "Carbon Apache-2.0；Fluent UI MIT",
+    "open_source": true,
+    "status": "两仓库 2026-12-10 均有提交",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "给出“时长随距离和重要性分档”“表现型只留给少数关键时刻”的成文规则，可做参数默认值",
+    "url": "https://carbondesignsystem.com/elements/motion/overview/"
+   },
+   {
+    "name": "Gemini Embedding 2",
+    "category": "检索 / 多模态嵌入",
+    "what": "文本、图、视频（≤120 s）、音频统一嵌入，128–3072 维",
+    "license": "商业 API 按量计费（具体价格未核实，见官方定价页）",
+    "open_source": false,
+    "status": "稳定版，2026-04 更新",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "watch",
+    "note": "每段视频最多采样 32 帧，认得“是什么”，难辨缓动细节；只做“按参考片找相似”辅路，国内需代理",
+    "url": "https://aistudio.google.com/docs/embeddings"
+   },
+   {
+    "name": "运动感知研究（Chamberlain 2022 / Dragicevic 2011 / Chevalier 2014）",
+    "category": "感知研究",
+    "what": "钟形速度更自然愉悦；慢入慢出利于追踪；错峰不助追踪",
+    "license": "n/a（论文；Chamberlain 2022 开放获取）",
+    "open_source": false,
+    "status": "BJP 2022、CHI 2011、IEEE TVCG 2014 已发表",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "给“优雅”找到可测代理：速度钟形、起止为零；错峰只为叙事节奏。Chamberlain 实验二仅部分复现",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9292284"
+   },
+   {
+    "name": "SPARC / LDLJ 平滑度指标（Balasubramanian 2015）",
+    "category": "自动质检指标",
+    "what": "运动平滑度的谱弧长与对数无量纲 jerk 两种算法",
+    "license": "论文 CC BY 4.0；算法公开",
+    "open_source": false,
+    "status": "JNER 2015；2020 后续研究指出只适用于速度信号",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "在纯函数导出的速度曲线上直接算，配合峰均速比≤1.8、末帧速度归零做硬门槛",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4674971"
+   },
+   {
+    "name": "MotionCritic（ICLR 2025）",
+    "category": "偏好学习 / 评分器",
+    "what": "用约 5.3 万条人类偏好标注训练的动作质量评分器",
+    "license": "unverified（作者称代码与数据公开于 motioncritic.github.io）",
+    "open_source": true,
+    "status": "ICLR 2025 已发表；约 52,590 条偏好标注（arXiv v1）",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "证明“人类偏好→自动评分”可行；我们先用导演两两挑选+Bradley–Terry 排名，攒够再训小评分器",
+    "url": "https://arxiv.org/abs/2407.02272"
+   },
+   {
+    "name": "Self-Consistency 轨迹生成与验证（CVPR 2026）",
+    "category": "自动质检 / 多候选择优",
+    "what": "多次采样 LLM 轨迹程序，按几何变换族选最一致的一个",
+    "license": "unverified",
+    "open_source": false,
+    "status": "arXiv 2026-03-31；CVPR 2026；作者与 MoVer 同组",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "无需标注：生成准确率 +4–6%，验证精度比 VLM 基线 +11%；适合“找不到就现做”时多版本择优",
+    "url": "https://arxiv.org/abs/2603.29301"
+   },
+   {
+    "name": "Lucian UX/UI Prompt",
+    "category": "动效样例库",
+    "what": "480 个可运行 UI 元素、27 类（含滚动、数据动效），配提示词",
+    "license": "MIT",
+    "open_source": true,
+    "status": "最近提交 2026-11-23；★67",
+    "quality": 3,
+    "ai_drivable": 5,
+    "verdict": "learn-from",
+    "note": "Motion Prompt 的范式源头；偏网页 UI，可借它的分类和“画廊点选→发给 AI”的交互",
+    "url": "https://github.com/Seokwoooo/lucian-uxui"
+   },
+   {
+    "name": "GSAP（含 Showcase）",
+    "category": "动画库 / 授权风险",
+    "what": "含全部插件、免费商用的 JS 动画库；Showcase 是案例画廊",
+    "license": "GSAP Standard No-Charge License（源码可见，非 OSI 开源）",
+    "open_source": false,
+    "status": "许可 2025-05-30 修订；仓库 2026-11-04 有推送；★32,100；Showcase 不提供代码授权",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "watch",
+    "note": "做片放心用（AI 生成代码不算禁用）；但禁用于无代码可视化动画工具，产品核心别绑 GSAP",
+    "url": "https://gsap.com/community/standard-license/"
+   },
+   {
+    "name": "LottieFiles / Rive 社区",
+    "category": "素材平台",
+    "what": "海量 Lottie 动画与可 remix 的 .riv 文件",
+    "license": "Lottie Simple License（禁止汇编做同类或竞争服务）；Rive 市场 CC BY 4.0",
+    "open_source": false,
+    "status": "Lottie 许可版本 FL 9.13.21；Rive 市场 2026-01 仍有官方新文件",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "skip",
+    "note": "不批量入库：Lottie 条款禁止汇编成同类服务；Rive 需署名且不是 t 纯函数格式，只作灵感",
+    "url": "https://lottiefiles.com/page/license"
+   },
+   {
+    "name": "网页动效组件库（React Bits / Aceternity / Magic UI / motion-primitives / uiverse / Codrops / Animista / Motion+）",
+    "category": "组件库 / 授权分类",
+    "what": "React/CSS 现成动效组件与演示，偏网页交互",
+    "license": "React Bits MIT+Commons Clause；Aceternity 商业许可；Motion+ 部分专有（个人一次性 $399）；Magic UI、motion-primitives、uiverse MIT；Codrops 演示多为 MIT；Animista FreeBSD",
+    "open_source": true,
+    "status": "Magic UI 2026-12-10、React Bits 2026-12-06 有提交；motion-primitives 2026-09-28；uiverse 仓库 2024-09 后未更新",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "MIT 类可移植入库并署名；React Bits、Aceternity、Motion+ 专有部分禁止再分发或移植，只能用在单个作品里",
+    "url": "https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md"
+   }
+  ],
+  "open_questions": [
+   "HUMAN.md 的定格动画与素材制作管线没有公开，能否联系作者交流或授权，需要你决定（未核实其意愿）。",
+   "Gemini Embedding 2 能否区分 0.4 s 与 0.6 s、弹与不弹这类缓动差异？需用首批 24 条实测；国内调用要走代理，国内替代（如阿里通义多模态嵌入）本次官方页打不开，未核实。",
+   "导演两两挑选要多少次，Bradley–Terry 排名才稳定？未核实，建议首批 24 条先跑约 100 次比较观察。",
+   "角色动画的命名词汇（预备、跟随、重叠动作、boil on twos）没有现成库，是否用 motion-doctor 和 drawn-in-code 的经验自建一包？",
+   "“优雅分”要按情绪（平静/俏皮/庄重）分开，还是一个总分？",
+   "MotionCritic 数据集、LottieGPT、VAnim 等生成模型的代码与数据许可证均未核实，暂不建议依赖。",
+   "将来若做带可视化编辑器的产品，GSAP 禁用条款和 Motion+ Builder's Licence 是否适用，要届时向授权方确认。",
+   "是否把 HUMAN.md 拆解结论和这份词库设计写进 motion-lab 的 references，并推到一个公开 GitHub 仓库（不是 YellowBrickRoad）？"
+  ]
+ },
+ "research:code-engines": {
+  "summary_zh": "代码动画引擎要做三件事：描述画面（写法）、把每帧准确画出来（渲染）、压成视频（编码）。核实 20 多个框架后，推荐最短的一条路：写法用网页技术（HTML/CSS/SVG）加 GSAP 时间线，AI 最熟；渲染以 HyperFrames（HeyGen 开源）为主，它像逐帧拍照的无头浏览器，同样输入必出同样画面，还会做真快门运动模糊；Remotion 作长片备选（超 3 人公司需付费）；手绘画面继续用 DrawKit 在 Node 里直接画，矢量和文字层交给 Skia 画布；最后统一用 FFmpeg 出 MP4。Lottie、Rive、PixiJS、Godot、Blender 先观望；Motion Canvas、Theatre.js 已停滞，只借鉴思路。底线：每一帧都是时间 t 的纯函数，渲染两次结果一致。另：本机与 GitHub 都没找到 humanmd.ai 的旧拆解，该站目前也打不开。",
+  "key_insights": [
+   {
+    "insight": "推荐栈：GSAP 时间线管「怎么动」，HyperFrames 渲染浏览器场景，DrawKit+Skia 画布在 Node 渲染手绘与矢量/文字层，FFmpeg 统一出 MP4；Remotion 仅作长片备选。",
+    "implication": "一个契约（帧 = f(t)）、两条渲染路（浏览器 / Node）、一个出口；新效果都做成可 seek 的模块入库，导演一句话先查库，查不到再让 AI 现写。",
+    "sources": [
+     "https://github.com/heygen-com/hyperframes",
+     "https://github.com/greensock/gsap-skills",
+     "https://github.com/samizdatco/skia-canvas",
+     "https://github.com/FFmpeg/FFmpeg"
+    ]
+   },
+   {
+    "insight": "agent 优先的渲染框架收敛到同一契约：画面只由帧号决定、只 seek 不 play、素材先加载；HyperFrames 用 Chrome beginFrame 原子截帧，Docker 锁定 Chromium/字体/编码器才位级一致，本机直渲可能差一个像素。",
+    "implication": "把这些规则（禁 Date.now/rAF/无种子随机，成片走 Docker）写进 motion-lab 渲染契约；QA 时同一片渲两次比哈希。",
+    "sources": [
+     "https://hyperframes.heygen.com/concepts/determinism",
+     "https://www.remotion.dev/docs/flickering"
+    ]
+   },
+   {
+    "insight": "许可决定能否商业化：HyperFrames 为 Apache-2.0；Remotion 仅个人与 ≤3 人公司免费，自动化产品 $0.01/次、月最低 $100；GSAP 全免费，但禁用于与 Webflow 竞争的无代码可视化动画构建器（AI 生成 GSAP 代码不算）。",
+    "implication": "现在做片全免费；若工作室将来变成带可视化时间线、给别人用的产品，要先过 GSAP 与 Remotion 条款，所以缓动/时间线核心层要自持、可替换。",
+    "sources": [
+     "https://gsap.com/community/standard-license/",
+     "https://www.remotion.dev/docs/license/pricing",
+     "https://github.com/heygen-com/hyperframes"
+    ]
+   },
+   {
+    "insight": "「AI 会不会写」已从训练数据转向官方 skill：Remotion 14 个+MCP、HyperFrames 9 个、GSAP 8 个+llms.txt、PixiJS 2 个、Motion 有 AI Kit；Rive 新 CLI 自带 CLAUDE.md，但官方承认多数模型还不认识它。",
+    "implication": "选型优先挑有官方 skill 的框架；自家 skill（motion-lab 等）只管品味与导演语言，不重复抄 API 文档。",
+    "sources": [
+     "https://www.remotion.dev/docs/ai/skills",
+     "https://github.com/heygen-com/hyperframes",
+     "https://github.com/greensock/gsap-skills",
+     "https://github.com/pixijs/pixijs-skills",
+     "https://github.com/motiondivision/ai-kit",
+     "https://rive.app/agents"
+    ]
+   },
+   {
+    "insight": "运动模糊已是引擎级能力：HyperFrames v0.8.45（2026-09）按真实快门积分做子帧多重采样（默认 16 样本、180°，最多 64；1080p 每帧混合约 600 ms），Remotion 的 HtmlInCanvasMotionBlur 也是前后采样混合。",
+    "implication": "motion-doctor「只给快动作加快门」可直接调引擎参数实现；渲染预算按样本数倍增来估。",
+    "sources": [
+     "https://github.com/heygen-com/hyperframes/releases/tag/v0.8.45",
+     "https://www.remotion.dev/docs/motion-blur"
+    ]
+   },
+   {
+    "insight": "Node 端 Skia 画布已成熟：skia-canvas 4.0（2026-10）有 GPU 离屏线程、路径测长/取点/切片、Display P3、可变字体；@napi-rs/canvas 1.2 零系统依赖并内置 Skottie，可按帧 seek 渲染 Lottie。",
+    "implication": "手绘与矢量场景可完全不开浏览器：更快、少受浏览器版本影响；DrawKit 保留像素笔触，矢量/文字/合成交给 Skia，并用路径切片做「描线揭示」。",
+    "sources": [
+     "https://github.com/samizdatco/skia-canvas/releases/tag/v4.0.0",
+     "https://github.com/Brooooooklyn/canvas"
+    ]
+   },
+   {
+    "insight": "研究支持「代码+验证回路」：MoVer（SIGGRAPH 2025）给 LLM 生成的 SVG 动效配一阶逻辑验证，一次正确 58.8%，按验证报告迭代后 93.6%；LogoMotion（CHI 2025）用 anime.js 加视觉自查修复；Code2Video 用 Manim 加 Planner/Coder/Critic。",
+    "implication": "render-look-fix 方向正确；下一步把导演意图翻成可机检的动效断言（谁先到、停在哪、停多久），让 motion-doctor 自动判卷。",
+    "sources": [
+     "https://arxiv.org/abs/2502.13372",
+     "https://arxiv.org/abs/2405.07065",
+     "https://arxiv.org/abs/2510.01174"
+    ]
+   },
+   {
+    "insight": "多款曾经热门的框架已停滞：Motion Canvas 末版 3.17.2（2024-12）、2025-02 后几无代码；Theatre.js 公开仓库 2024 年起冻结；lottie-web 末版 2025-05；rough.js npm 末版 2023；rlottie 正式版停在 2020。",
+    "implication": "只借鉴它们的设计（生成器时间线、可视化关键帧、草图抖动），不放进地基；地基只选每月都有发布的项目。",
+    "sources": [
+     "https://github.com/motion-canvas/motion-canvas",
+     "https://github.com/theatre-js/theatre",
+     "https://www.npmjs.com/package/lottie-web",
+     "https://github.com/rough-stuff/rough",
+     "https://github.com/Samsung/rlottie"
+    ]
+   },
+   {
+    "insight": "角色动画工具在向「代码可写」靠拢：Rive 于 2026-12-08 推出 RML 文本场景 + CLI 无头出帧；Godot 有 Skeleton2D 网格变形与非实时 Movie Maker；Spine 运行时要求每个用户都持有编辑器许可。",
+    "implication": "做「狮子王级」角色时瓶颈在绑骨和原画而非渲染器；先把图形与字效做到 100%，到角色阶段再评估 Rive RML 或 Godot。",
+    "sources": [
+     "https://rive.app/agents",
+     "https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html",
+     "https://github.com/EsotericSoftware/spine-runtimes"
+    ]
+   },
+   {
+    "insight": "「人在时间线上调、AI 把改动落回代码」的编辑器正在出现：anime.js v5 可视化编辑器写回代码，Motion Studio（2026-09）把时间线改动交给 Claude/Codex 落到源码，Remotion Studio 可把参数存回 Root.tsx。",
+    "implication": "导演微调台不必自建渲染器：做「拖时间线→生成补丁→AI 落代码→重渲」的小工具即可，正合人主导意图、AI 干重活。",
+    "sources": [
+     "https://github.com/juliangarnier/anime/releases/tag/v5.0.0",
+     "https://motion.dev/magazine/introducing-motion-studio",
+     "https://remotion.dev/docs/studio/save-default-props"
+    ]
+   },
+   {
+    "insight": "文字质量：浏览器路线直接用 Chrome 排版；skia-canvas 4 支持可变字体轴与 OpenType 特性；ThorVG 1.1 的 OTF 仍属实验、仅基础字形，Lottie 不宜承载中文排版。",
+    "implication": "中文标题/字幕走 HyperFrames 或 Skia 路线，并把字体文件随工程锁定，避免跨机漂移。",
+    "sources": [
+     "https://github.com/samizdatco/skia-canvas/releases/tag/v4.0.0",
+     "https://www.thorvg.org/post/thorvg-v1-1-rising-the-standard",
+     "https://hyperframes.heygen.com/concepts/determinism"
+    ]
+   },
+   {
+    "insight": "Chrome 的 HTML-in-Canvas（drawElementImage / texElementImage2D）仍在 origin trial（148–150，已申请延至 154），可把真实 DOM 文字送进 canvas/WebGL 做着色器特效。",
+    "implication": "这是「网页级排版 + GPU 特效」的未来通道，Remotion 运动模糊已依赖它；先观望，核心流程不依赖实验 API。",
+    "sources": [
+     "https://developer.chrome.com/blog/html-in-canvas-origin-trial",
+     "https://www.remotion.dev/docs/motion-blur"
+    ]
+   },
+   {
+    "insight": "部分框架默认上报：HyperFrames 的 skill 首次运行会发用量回执（可拒绝），Revideo 默认用 PostHog 匿名统计渲染次数（DISABLE_TELEMETRY=true 关闭）。",
+    "implication": "渲染脚本默认关遥测、首次提示时拒绝，既护隐私，也让离线渲染不依赖网络。",
+    "sources": [
+     "https://github.com/heygen-com/hyperframes/blob/main/skills/reverse-any-video/SKILL.md",
+     "https://github.com/midrender/revideo"
+    ]
+   },
+   {
+    "insight": "老牌画布库仍在维护但对离线确定性渲染无额外价值：p5.js 2.4（LGPL-2.1）、Paper.js 0.17、Two.js 0.8.26、Konva 10.14；Unity 2D Animation 15.0.3 偏游戏，Unity Personal 有 $20 万营收门槛。",
+    "implication": "不入选，保持栈最小；p5.js 只留给速写式生成艺术（Anthropic 的 algorithmic-art skill 用它）。",
+    "sources": [
+     "https://github.com/processing/p5.js",
+     "https://github.com/paperjs/paper.js",
+     "https://github.com/jonobr1/two.js",
+     "https://github.com/konvajs/konva",
+     "https://docs.unity3d.com/Packages/com.unity.2d.animation@15.0/changelog/CHANGELOG.html",
+     "https://unity.com/products/unity-personal",
+     "https://github.com/anthropics/skills"
+    ]
+   }
+  ],
+  "items": [
+   {
+    "name": "HyperFrames (HeyGen)",
+    "category": "渲染框架·HTML→视频",
+    "what": "HTML/CSS/GSAP 写场景，无头 Chrome 逐帧截取出 MP4",
+    "license": "Apache-2.0（无渲染费）；托管 HyperFrames Studio 另计，Pro $25/月",
+    "open_source": true,
+    "status": "v0.10.30（2026-12-10），约 98k stars，几乎日更；需 Node 22.19+ 与 FFmpeg；帧适配器 API 仍为 v0",
+    "quality": 4,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "beginFrame 原子截帧，Docker 内位级一致，自带真快门运动模糊与 9 个官方 skill（默认上报用量）",
+    "url": "https://github.com/heygen-com/hyperframes"
+   },
+   {
+    "name": "GSAP 3",
+    "category": "时间线/缓动库",
+    "what": "标准 JS 时间线/缓动引擎，SplitText、MorphSVG 等插件全免费",
+    "license": "GSAP Standard 'no charge' License（Webflow，2025-04-30 生效）：可商用；禁用于与 Webflow 竞争的无代码可视化动画构建器",
+    "open_source": false,
+    "status": "3.15.1（npm 2026-11-30）；官方 gsap-skills（MIT，19.8k stars，8 个 skill+llms.txt）",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "暂停后只 seek 即帧精确，是 HyperFrames 主适配器，AI 最熟；若做成可视化编辑产品须先核条款",
+    "url": "https://github.com/greensock/GSAP"
+   },
+   {
+    "name": "skia-canvas 4 / @napi-rs/canvas（Node 端 Skia）",
+    "category": "无头 2D 渲染器",
+    "what": "Node 里的 Skia 画布：Canvas 2D 接口，不开浏览器直接出帧",
+    "license": "均为 MIT；Skia 本体与 CanvasKit 为 BSD-3-Clause",
+    "open_source": true,
+    "status": "skia-canvas 4.0.2（2026-12-02；4.0 于 2026-10-12）；@napi-rs/canvas 1.2.1（2026-11-25）；canvaskit-wasm 0.42.0（2026-08）",
+    "quality": 5,
+    "ai_drivable": 4,
+    "verdict": "use",
+    "note": "4.0：GPU 离屏、路径切片、P3、可变字体；@napi-rs 内置 Skottie 渲 Lottie；给 DrawKit 补矢量、文字与合成层",
+    "url": "https://github.com/samizdatco/skia-canvas"
+   },
+   {
+    "name": "FFmpeg",
+    "category": "编码/封装",
+    "what": "把原始帧、PNG 序列和音频编码封装成 MP4 的事实标准",
+    "license": "LGPL-2.1+；启用 GPL 部件（如 libx264 需 --enable-gpl）则整体 GPL-2.0+",
+    "open_source": true,
+    "status": "n9.1 标签 2026-11-20，持续活跃",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "所有路线的统一出口；DrawKit 已用 rawvideo 管道直写；把 -r、yuv420p、+faststart 写死进渲染契约",
+    "url": "https://github.com/FFmpeg/FFmpeg"
+   },
+   {
+    "name": "Remotion",
+    "category": "渲染框架·React→视频",
+    "what": "React 组件写视频，画面只由帧号决定，本地或 Lambda 渲染",
+    "license": "Remotion License（源码可见）：个人及 ≤3 人公司免费；否则 Creators $25/席/月或 Automators $0.01/次（月最低 $100）；Enterprise $500/月起",
+    "open_source": false,
+    "status": "v4.0.549（2026-12-07），78.8k stars；14 个官方 skill + MCP",
+    "quality": 5,
+    "ai_drivable": 5,
+    "verdict": "use",
+    "note": "最成熟备选：长片、模板化系列、需 Studio 可视化调参存回代码时用；运动模糊依赖 Chrome 实验 API；做产品要付费",
+    "url": "https://github.com/remotion-dev/remotion"
+   },
+   {
+    "name": "Lottie（ThorVG / dotLottie / Skottie）",
+    "category": "矢量动画格式与播放器",
+    "what": "JSON 矢量动画格式，ThorVG、Skottie 可按帧 seek 渲染",
+    "license": "lottie-web、dotlottie-web、ThorVG 为 MIT；Skottie 随 Skia（BSD-3）；rlottie 主体 MIT 含第三方许可",
+    "open_source": true,
+    "status": "规范 1.0.1（2025-06）；ThorVG 1.1.4（2026-11-19，Godot/Blender/Lottie Creator 在用）；dotlottie-web 0.83.2（2026-12-09）；lottie-web 5.13.0（2025-05）近停更",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "宜作 App/网页小动效的导出格式；文字与特效有限，不做主引擎；text-to-lottie skill 让 Claude 直写 JSON",
+    "url": "https://github.com/thorvg/thorvg"
+   },
+   {
+    "name": "PixiJS v8",
+    "category": "GPU 2D 渲染器",
+    "what": "WebGL/WebGPU 2D 引擎，擅长海量精灵、滤镜和自定义着色器",
+    "license": "MIT",
+    "open_source": true,
+    "status": "v8.23.0（2026-11-11），49k stars；官方 pixijs-skills（MIT）",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "watch",
+    "note": "要粒子、位移/模糊滤镜、着色器时再引入；须停自动 ticker 按 t 手动渲染，并为 HyperFrames 写帧适配器",
+    "url": "https://github.com/pixijs/pixijs"
+   },
+   {
+    "name": "Rive（运行时 + Rive Renderer + CLI）",
+    "category": "骨骼/状态机矢量动画",
+    "what": "带骨骼、网格变形、状态机的矢量动画格式，运行时与 GPU 渲染器开源",
+    "license": "运行时与渲染器 MIT；编辑器专有：Free（导出带闪屏）/ Cadet $9 / Voyager $32 / Enterprise $120 每席每月；CLI 许可未核实",
+    "open_source": false,
+    "status": "rive-wasm 2.59.0（2026-12-09）；渲染器 2024-03 开源；2026-12-08 上线 Rive for agents（RML 文本场景 + CLI 无头出帧）",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "watch",
+    "note": "角色绑骨与交互最强；新 RML 让 AI 用文本写场景，但官方称多数模型尚不熟，绑骨仍靠编辑器；未见官方视频导出",
+    "url": "https://rive.app/agents"
+   },
+   {
+    "name": "perfect-freehand + rough.js",
+    "category": "手绘笔触几何",
+    "what": "前者把压感点列变成变宽笔触轮廓，后者生成草图风抖动图形",
+    "license": "均为 MIT",
+    "open_source": true,
+    "status": "perfect-freehand 1.2.3（2026-02-01）；rough.js 4.6.6（npm 2023-11，仓库 2024-07 后无提交）",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "都是纯几何函数，易做确定性；可借进 DrawKit 的墨线/签字笔与草图风格，只取算法不必整库依赖",
+    "url": "https://github.com/steveruizok/perfect-freehand"
+   },
+   {
+    "name": "Mediabunny（WebCodecs）",
+    "category": "浏览器端编解码",
+    "what": "TS 媒体库：用 WebCodecs 在浏览器把 canvas 帧编成 MP4",
+    "license": "MPL-2.0",
+    "open_source": true,
+    "status": "v1.66.6（2026-12-09），7.6k stars；Remotion 月赞助 $1000 并在内部使用",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "将来做浏览器里的导演台与即时导出时用；正式成片仍走 FFmpeg；是否逐字节确定官方未说明",
+    "url": "https://mediabunny.dev/"
+   },
+   {
+    "name": "Motion Canvas / Revideo",
+    "category": "渲染框架·TS 生成器",
+    "what": "用 TS 生成器按时间顺序写动画并实时预览；Revideo 是其分支",
+    "license": "均为 MIT",
+    "open_source": true,
+    "status": "Motion Canvas 末版 3.17.2（2024-12），2025-02 后几无代码提交；Revideo 0.11.0（2026-07，Midrender 维护，默认匿名遥测）",
+    "quality": 3,
+    "ai_drivable": 3,
+    "verdict": "learn-from",
+    "note": "yield* 串并行与 signal 响应式写法优雅，可借鉴为自家时间线 DSL；但维护停滞或缓慢，不做地基",
+    "url": "https://github.com/motion-canvas/motion-canvas"
+   },
+   {
+    "name": "anime.js v5",
+    "category": "时间线/缓动库",
+    "what": "轻量 JS 动画引擎；v5 新增浏览器可视化编辑器，调整可写回代码",
+    "license": "MIT",
+    "open_source": true,
+    "status": "v5.0.1（npm 2026-12-08；v5.0.0 于 2026-12-01），75.6k stars",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "engine.update(time) 可手动驱动，有种子随机与 HyperFrames 适配器；'时间线上调、改动落回代码'是导演台样板",
+    "url": "https://github.com/juliangarnier/anime"
+   },
+   {
+    "name": "Manim（Community / ManimGL）",
+    "category": "数学讲解动画（Python）",
+    "what": "3Blue1Brown 风格数学动画的 Python 引擎，确定性逐帧出片",
+    "license": "均为 MIT",
+    "open_source": true,
+    "status": "Community v0.22.1（2026-10-27），43.8k stars；ManimGL 末版 v1.7.2（2024-12），2026-09 仍有提交",
+    "quality": 3,
+    "ai_drivable": 4,
+    "verdict": "learn-from",
+    "note": "训练数据多、学界常用（Code2Video）；Transform 形变与 updater 可借鉴，但审美偏讲解课件，不适合暖调角色片",
+    "url": "https://github.com/ManimCommunity/manim"
+   },
+   {
+    "name": "Godot 4.7（Movie Maker）",
+    "category": "游戏引擎·2D+离线出片",
+    "what": "开源游戏引擎，有 2D 骨骼网格变形，Movie Maker 可非实时出片",
+    "license": "MIT",
+    "open_source": true,
+    "status": "4.7.2-stable（2026-08-18），121.9k stars",
+    "quality": 4,
+    "ai_drivable": 3,
+    "verdict": "watch",
+    "note": "--write-movie+--fixed-fps 零丢帧且与机器快慢无关；只出 OGV/AVI/PNG 需转码；留给游戏化场景",
+    "url": "https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html"
+   },
+   {
+    "name": "Blender Grease Pencil（Python）",
+    "category": "2D-in-3D 绘制与渲染",
+    "what": "在 3D 场景里画 2D 笔触，可用 Python 生成笔画并命令行无头渲染",
+    "license": "GNU GPL（Blender 仅以 GPL 发布）",
+    "open_source": true,
+    "status": "Blender 5.3（5.3.0 于 2026-11）；GP v3 自 4.3 起，5.0 起 bpy.data.grease_pencils 即 v3",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "watch",
+    "note": "有真光照、景深与合成，适合 3D 阶段；但 v2 旧 API 已删、旧脚本多，AI 易写错；本机已连 Blender MCP",
+    "url": "https://developer.blender.org/docs/release_notes/4.3/grease_pencil_migration/"
+   },
+   {
+    "name": "Vello",
+    "category": "GPU 计算矢量渲染器",
+    "what": "Rust 写的 GPU 计算型 2D 矢量渲染器（Linebender）",
+    "license": "Apache-2.0 OR MIT",
+    "open_source": true,
+    "status": "v0.12.1（2026-12-07），仍在 1.0 前；另有 Vello CPU / Hybrid",
+    "quality": 4,
+    "ai_drivable": 2,
+    "verdict": "watch",
+    "note": "长期高质量矢量后端候选；API 常变、生态小、AI 熟悉度低，暂不投入",
+    "url": "https://github.com/linebender/vello"
+   },
+   {
+    "name": "Motion（motion.dev）",
+    "category": "UI 动画库",
+    "what": "原 Framer Motion，实时网页 UI 动画库（React/JS）",
+    "license": "MIT；Motion Studio 的智能编辑与写回源码需订阅",
+    "open_source": true,
+    "status": "v15.0.2（npm 2026-12-08），36k stars；AI Kit 含 MCP；Motion Studio 2026-09 发布",
+    "quality": 4,
+    "ai_drivable": 4,
+    "verdict": "skip",
+    "note": "为实时 UI 设计，官方未提供离线渲染，HyperFrames 无官方适配器；只借鉴 Motion Studio 把时间线改动交给 AI 落代码",
+    "url": "https://github.com/motiondivision/motion"
+   },
+   {
+    "name": "Theatre.js",
+    "category": "可视化关键帧编辑器",
+    "what": "给代码动画加时间线编辑界面的库（core 运行时 + studio 编辑器）",
+    "license": "core Apache-2.0；studio AGPL-3.0",
+    "open_source": true,
+    "status": "npm 0.7.2（2024-05）；公开仓库 2024-04 后冻结，称 1.0 在私有仓库开发",
+    "quality": 2,
+    "ai_drivable": 2,
+    "verdict": "skip",
+    "note": "停更两年半，studio 为 AGPL；'代码+可视化微调'已由 anime.js v5、Motion Studio 接棒，不依赖",
+    "url": "https://github.com/theatre-js/theatre"
+   }
+  ],
+  "open_questions": [
+   "humanmd.ai 的旧拆解没找到：本机 Claude 会话与 ~/.claude/skills、你的 GitHub 仓库代码搜索都无记录；该站目前从本机（TLS 握手失败）和抓取工具都打不开，搜索引擎也没有它的页面。拆解是否在 claude.ai 网页对话或另一台电脑上？找到后可放进 motion-lab/references；站点恢复后也可用 Playwright 自录，再用 HyperFrames 的 /reverse-any-video 重建为可编辑工程。",
+   "HyperFrames 仍是 0.x，帧适配器 API 为 v0：是否锁定版本，并自写 DrawKit / PixiJS 适配器，防止升级破坏旧片？",
+   "DrawKit 像素笔触叠加 Skia 矢量层后，逐像素确定性能否保持（GPU 与 CPU 光栅结果可能不同，未验证）？需同帧渲两次比哈希。",
+   "三条渲染路（HyperFrames、Remotion、Node Skia）在本机的真实速度没有可信基准（官方只有一次约 12 分钟的单次对比），需用同一场景实测。",
+   "若工作室日后对外提供「AI + 可视化时间线微调」，是否触发 GSAP 的 Prohibited Uses？需向 Webflow 书面确认，或让核心缓动层不依赖 GSAP。",
+   "Rive RML 能否完整表达骨骼、网格变形与状态机（官方称绑骨仍在编辑器里做）？角色阶段是否值得把它当作代码格式？",
+   "Remotion 5.0 的发布时间与许可变化未核实（官方仅称 @remotion/webcodecs 将在 5.0 停发）。"
+  ]
+ }
+}

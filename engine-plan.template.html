@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 原生 2D 动画引擎规划</title>
+<meta name="claude:search" content="A research report and build plan for a human-led, AI-native 2D animation engine where every frame is written as code. It explains how 2D animation is produced, compares pixel-based video models with code-driven animation, takes apart a scroll-driven motion website, maps over a hundred tools with licenses, and lays out the first slice, a three-session plan, architecture layers and decisions. Looks like an animator's sheet: white paper with blue and red pencil marks. Also called an animation engine roadmap, technical plan or studio blueprint.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE a document to read: calm, decisive, for a smart beginner who will build this
+   IDEA an animator's sheet on the light table: white paper, blue pencil for what code does, red pencil for what the human decides, black clean line for the first slice
+   PICTURE the production line as one row of stations, each marked by who owns it, the first slice underlined in ink
+   COLOUR paper white, light-table blue field at the top, blue pencil #2f6bd8, red pencil #e0402e only for human decisions; night is graphite with the same pencils
+   TYPE Noto Serif SC for headings (the voice), Noto Sans SC for everything else
+   LAYOUT title and verdict across the top, the station row full width under them, four facts beneath; phone: stations become a list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121418);--ink:light-dark(#16181d,#eceef2);--mute:light-dark(#596171,#a3abb8);--line:light-dark(#dfe5ef,#2a2f38);--panel:light-dark(#f6f8fc,#181b21);--field:light-dark(#edf3fd,#151c29);--blue:light-dark(#2f6bd8,#7aa5ff);--red:light-dark(#e0402e,#ff6b5a);--hatch:repeating-linear-gradient(135deg,var(--red) 0 5px,var(--blue) 5px 10px)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--blue)}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--field);border-bottom:1px solid var(--line)}
+.pegs{display:flex;justify-content:center;gap:22px;margin:-6px 0 22px}
+.pegs i{display:block;height:9px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}
+.pegs i:nth-child(1),.pegs i:nth-child(3){width:46px}
+.pegs i:nth-child(2){width:14px}
+h1,h2{font-family:"Noto Serif SC","Songti SC",serif;font-weight:700;letter-spacing:-.01em;line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);max-width:20em}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:18px;margin:0 0 6px}
+.verdict{font-size:clamp(17px,1.6vw,19px);max-width:62em;margin:16px 0 0}
+.route{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:6px;margin-top:30px}
+.st{display:grid;grid-template-rows:auto 64px 6px;gap:8px;text-align:center}
+.sn{font-size:14px;font-weight:500;white-space:nowrap}
+.st i{display:block;border-radius:3px;background:var(--blue)}
+.st.h i{background:var(--red)}
+.st.s i{background:var(--hatch)}
+.st b{display:block;border-radius:2px}
+.st.f b{background:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;font-size:14px;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend span::before{content:"";width:18px;height:10px;border-radius:2px;background:var(--k)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:16px 28px;margin-top:30px;border-top:1px solid var(--line);padding-top:18px}
+.facts strong{display:block;font-family:"Noto Serif SC",serif;font-size:clamp(24px,2.6vw,30px);line-height:1.2;white-space:nowrap}
+.facts span{font-size:14px;color:var(--mute)}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;padding-block:12px;border-bottom:1px solid var(--line);background:var(--bg)}
+nav a{text-decoration:none;color:var(--ink);white-space:nowrap}
+nav a:hover{color:var(--blue)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+section{border-bottom:1px solid var(--line)}
+.lede{color:var(--mute);max-width:46em;margin:0 0 22px}
+p{max-width:44em}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.card ul,.card ol{margin:6px 0 0;padding-left:1.2em}
+.card li{margin:3px 0}
+.tag{display:inline-block;font-size:13px;line-height:1.4;padding:1px 8px;border-radius:4px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.tag.use{border-color:var(--blue);color:var(--blue)}
+.tag.red{border-color:var(--red);color:var(--red)}
+.sess{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.sess .n{font-family:"Noto Serif SC",serif;font-size:28px;line-height:1.1;color:var(--red)}
+.sess .done{margin-top:10px;font-size:15px;border-top:1px dashed var(--line);padding-top:8px}
+.planes{display:grid;gap:10px}
+.pl{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1.2fr) minmax(0,1fr);gap:14px 22px;padding:16px 20px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;background:var(--panel);margin-left:calc(var(--i) * 12px)}
+.pl .ln{font-weight:700}
+.pl .rl{font-size:15px;color:var(--mute)}
+.pl .tc{font-size:15px}
+.pl .rb{font-size:14px;color:var(--mute)}
+.pl .rb b{color:var(--ink);font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--mute);font-size:14px}
+td.x{white-space:nowrap;font-weight:500}
+.scroll{overflow-x:auto}
+.opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:grid;align-content:start;gap:8px}
+.opt.win{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.opt .th{font-size:15px;color:var(--mute)}
+.meter{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.2em;align-items:center;gap:8px;font-size:13px}
+.meter i{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.meter i b{display:block;height:100%;background:var(--blue)}
+.meter em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.wins{font-size:13px;color:var(--red)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.vs h3{display:flex;align-items:center;gap:10px}
+.vs h3::before{content:"";width:22px;height:10px;border-radius:2px;background:var(--k)}
+.vs ul{padding-left:1.2em;margin:8px 0 0}
+.vs li{margin:6px 0}
+.assets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.assets .card p{margin:6px 0 0;font-size:15px}
+.assets .to{font-size:14px;color:var(--blue);margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:40px;cursor:pointer;white-space:nowrap}
+.chip:hover{border-color:var(--blue)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.search{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:44px;width:min(100%,26em)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.fix{display:block;margin-top:6px;font-size:14px;color:var(--red)}
+.tn{font-weight:500}
+.tc2{display:block;font-size:13px;color:var(--mute)}
+.count{font-size:14px;color:var(--mute);margin:6px 0 10px}
+.dec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.dec .rec{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.dec .rec b{color:var(--red);font-weight:500}
+dl.terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 32px;margin:0}
+dl.terms div{padding:10px 0;border-bottom:1px solid var(--line)}
+dl.terms dt{font-weight:700}
+dl.terms dd{margin:2px 0 0;color:var(--mute);font-size:15px}
+.small{font-size:14px;color:var(--mute)}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--blue)}
+.quote{font-family:"Noto Serif SC",serif;font-size:19px;margin:0 0 6px}
+@media(max-width:900px){.route{grid-template-columns:repeat(7,minmax(0,1fr));row-gap:16px}.opts{grid-template-columns:repeat(2,minmax(0,1fr))}.assets{grid-template-columns:repeat(2,minmax(0,1fr))}.sess{grid-template-columns:minmax(0,1fr)}.pl{grid-template-columns:minmax(0,10em) minmax(0,1fr)}.pl .rb{grid-column:1/-1}}
+@media(max-width:600px){.route{grid-template-columns:minmax(0,1fr);gap:8px}.st{grid-template-columns:5.5em minmax(0,1fr) 6px;grid-template-rows:auto;align-items:center;text-align:left}.st i{height:16px}.st b{height:16px}.grid2,.cols,.opts,.assets,.dec,dl.terms{grid-template-columns:minmax(0,1fr)}.pl{grid-template-columns:minmax(0,1fr);margin-left:0}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0}.stack td[data-l]::before{content:attr(data-l) "：";color:var(--mute);font-size:13px}}
+</style>
+</head>
+<body>
+<header class="top band">
+ <div class="wrap">
+  <div class="pegs" aria-hidden="true"><i></i><i></i><i></i></div>
+  <h1>人定意图，代码画每一帧：AI 原生 2D 动画引擎规划</h1>
+  <p class="verdict" id="verdict"></p>
+  <div class="route" id="route" aria-label="2D 动画制作流程，按谁来做标注"></div>
+  <div class="legend">
+   <span style="--k:var(--red)">红铅笔：人主导，作者性所在</span>
+   <span style="--k:var(--hatch)">斜纹：人和 AI 一起做</span>
+   <span style="--k:var(--blue)">蓝铅笔：代码与 AI 承担</span>
+   <span style="--k:var(--ink)">黑线：本周第一部片走通的工序</span>
+  </div>
+  <div class="facts">
+   <div><strong>5–10 秒/周</strong><span>迪士尼长片动画师一周画出的成片时长</span></div>
+   <div><strong>4,500–7,000 张</strong><span>日本 TV 动画一集的画稿数</span></div>
+   <div><strong>外观 0.8 · 时序 0.3</strong><span>前沿模型写网页动画：画得像，动不准</span></div>
+   <div><strong>58.8% → 93.6%</strong><span>加“渲染后程序验证再修”闭环后的正确率</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll band" style="padding-block:12px" aria-label="章节">
+ <a href="#plan">结论与本周计划</a><a href="#engine">引擎结构</a><a href="#panel">四套方案怎么选的</a><a href="#leverage">效率从哪来</a><a href="#how">2D 动画怎么做</a><a href="#why-code">为什么走代码路线</a><a href="#human-md">human-md.ai 拆解</a><a href="#assets">你已有的地基</a><a href="#tools">工具地图</a><a href="#decide">需要你拍板</a><a href="#risks">风险</a><a href="#terms">术语</a><a href="#sources">来源</a>
+</nav>
+
+<section id="plan" class="band"><div class="wrap">
+ <h2>第一块做什么，本周三次额度怎么用</h2>
+ <p class="lede" id="positioning"></p>
+ <div class="grid2">
+  <div class="card"><h3>第一块（10% 做到 100%）</h3><p id="fsWhat"></p><p><b>样片：</b><span id="fsDemo"></span></p></div>
+  <div class="card"><h3>验收标准</h3><ul id="fsAcc"></ul><h3 style="margin-top:14px">这一块不做</h3><ul id="fsNot"></ul></div>
+ </div>
+ <h3 style="margin:28px 0 12px">三次额度</h3>
+ <div class="sess" id="sessions"></div>
+ <h3 style="margin:28px 0 8px">原则</h3>
+ <ul id="principles"></ul>
+ <h3 style="margin:24px 0 8px">之后的路线</h3>
+ <div class="scroll"><table class="stack"><thead><tr><th>阶段</th><th>时间</th><th>目标</th><th>交付</th></tr></thead><tbody id="roadmap"></tbody></table></div>
+</div></section>
+
+<section id="engine" class="band"><div class="wrap">
+ <h2>引擎像一台多层摄影机：每层只管一件事</h2>
+ <p class="lede">迪士尼的多层摄影机把背景、中景、角色分在不同玻璃板上，各自移动。引擎也分层：上层是人的意图，下层是代码与验证；每层都能单独替换，3D 阶段也不必重写。</p>
+ <div class="planes" id="planes"></div>
+ <div class="grid2" style="margin-top:22px">
+  <div class="card"><h3>动效词典</h3><div id="lib"></div></div>
+  <div class="card"><h3>角色</h3><p id="charPlan" style="margin:0"></p><h3 style="margin-top:14px">质检</h3><ul id="qa"></ul></div>
+ </div>
+</div></section>
+
+<section id="panel" class="band"><div class="wrap">
+ <h2>四套方案独立设计，三位评委从不同角度打分</h2>
+ <p class="lede">四位“架构师”各从一个角度写完整方案，三位“评委”分别只看可行性、质量与人味、AI 原生杠杆，最后合成一套，再由两位怀疑派挑错修订。<span id="panelNote"></span></p>
+ <div class="opts" id="opts"></div>
+ <details id="clWrap" hidden><summary>评审修订记录</summary><ul id="changelog"></ul></details>
+</div></section>
+
+<section id="leverage" class="band"><div class="wrap">
+ <h2>效率从哪来：诚实的倍数</h2>
+ <p class="lede">“一千倍”不是一处来的，要几处相乘：复用已验证的零件、提高首推命中率、机器先筛、人只做选择。基线是“你 + Claude + 现有技能”，第一部片只测基线；没测过的数都标了“估算”。</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>环节</th><th>倍数</th><th>为什么</th></tr></thead><tbody id="lev"></tbody></table></div>
+</div></section>
+
+<section id="how" class="band"><div class="wrap">
+ <h2>2D 动画的人力，大部分花在机械层</h2>
+ <div class="cols">
+  <div>
+   <p>2D 动画是每秒 24 格画面连续播放。为了省工，常用“一拍二”（一张画停两格，每秒 12 张）或“一拍三”（每秒 8 张）。传统流程是一条流水线，从剧本走到成片，就是页首那一排工序。</p>
+   <p>作者性集中在故事、分镜、设定、关键姿态和节奏。最耗人力、也最机械的是中割（补中间帧）、清线、上色和合成。历史上每一次技术浪潮自动化的都是这几层：赛璐珞（1914）、静电复印（1961 年《101 忠狗》）、迪士尼 CAPS 数字上色（1989–90）、《公主与青蛙》改用 Toon Boom Harmony。表演和设计一直留给人。我们的引擎是下一层：把中割、上色、撮影写成代码。</p>
+   <h3 style="margin-top:18px">五种主要技法</h3>
+   <ul>
+    <li><b>逐帧手绘</b>：长片和日本动画，最贵，表演上限最高。</li>
+    <li><b>骨骼 / 剪纸绑定</b>：角色拆成零件，靠调参数而不是重画，欧美 TV 常用（Toon Boom Harmony）。画只画一次，所以不会走形。</li>
+    <li><b>矢量补间与动态图形</b>：片头、发布会、短视频字幕，After Effects 的领域，纯代码可达最高质量。</li>
+    <li><b>有限动画</b>：停格、循环、只动嘴和眼；《A Charlie Brown Christmas》约 9.6 万美元、动画约 4 个月做出一集。</li>
+    <li><b>转描</b>：逐帧描实拍。直接描会呆，适合导演自己演一遍当参考。</li>
+   </ul>
+  </div>
+  <div>
+   <div class="scroll"><table class="stack"><thead><tr><th>指标</th><th>数字</th></tr></thead><tbody>
+    <tr><td data-l="指标">迪士尼长片动画师周产量</td><td data-l="数字">约 6–10 秒（《森林王子》Ollie Johnston 约 10 秒，Milt Kahl 约 6 秒，含粗中割）</td></tr>
+    <tr><td data-l="指标">TV 动画师周产量</td><td data-l="数字">最多约 30 秒（经验说法）</td></tr>
+    <tr><td data-l="指标">日本 TV 动画一集</td><td data-l="数字">300–350 卡，4,500–7,000 张画</td></tr>
+    <tr><td data-l="指标">中割单价</td><td data-l="数字">常约 200 日元/张（JAniCA 2026 受访者自述）</td></tr>
+    <tr><td data-l="指标">日本动画职年均收入</td><td data-l="数字">227.5 万日元，约为导演的三分之一</td></tr>
+    <tr><td data-l="指标">长片每分钟成本</td><td data-l="数字">约 41–108 万美元：《狮子王》4,500 万美元 / 88 分钟 / 600 余人；《公主与青蛙》1.05 亿美元 / 97 分钟；《Klaus》4,000 万美元 / 97 分钟</td></tr>
+    <tr><td data-l="指标">日本 TV 一集制作费</td><td data-l="数字">约 2,500–4,000 万日元（2025，业内人士个人感受）</td></tr>
+   </tbody></table></div>
+   <p class="small">所以真正的瓶颈是“导演认可的秒数”，不是画线的速度。引擎的北极星指标应该是：每小时导演认可的成片秒数。</p>
+  </div>
+ </div>
+</div></section>
+
+<section id="why-code" class="band"><div class="wrap">
+ <h2>代码路线天生一致，时间感要靠词典和验证补上</h2>
+ <div class="cols">
+  <div class="vs" style="--k:var(--mute)"><h3>像素派：视频模型直接画每一帧</h3><ul>
+   <li>每帧重新“猜”出来，脸型、线宽、眼型、颜色会细微漂移，厂商自己的文章也承认。</li>
+   <li>要大显卡：ToonComposer 生成 480p、61 帧约需 57GB 显存；ToonCrafter 单次最多 16 帧。</li>
+   <li>平台风险：OpenAI 于 2026-03-24 宣布关停 Sora，据报道依赖它的 AI 动画长片《Critterz》因此错过戛纳。</li>
+   <li>训练数据多为非商用许可；Sakuga-42M 论文已被撤回，原仓库 404。</li>
+  </ul></div>
+  <div class="vs" style="--k:var(--blue)"><h3>代码派：画只画一次，动作是随时间变化的数字</h3><ul>
+   <li>脸不会漂、颜色不会闪；可改、可复现、可逐帧验证；成片不依赖任何平台。</li>
+   <li>短板是时间感：Animation2Code 测试里，前沿模型外观分约 0.80–0.84，时序分只有约 0.29–0.32。节奏、缓动、停顿恰恰是品味所在。</li>
+   <li>补法一：导演定调，经过验证的时间零件（曲线、弹簧、一拍二、落地）来执行，模型只负责挑选和组合。</li>
+   <li>补法二：生成、渲染、程序验证、修复的闭环。MoVer 一次通过 58.8%，迭代后 93.6%；MotionGraphicsBench 的确定性验证与人工判断一致率 93.3%，高于视觉模型评审。</li>
+   <li>补法三：一次生成多个版本，机器先淘汰，pass@32 最高约 95%，只把 2–3 个好版本给导演挑。</li>
+  </ul></div>
+ </div>
+ <p class="small" style="margin-top:16px">视频模型只做动作参考和预演，例如 LiveSVG 先生成参考视频，再把矢量拟合上去，成品仍是可改的代码，不进终稿。</p>
+</div></section>
+
+<section id="human-md" class="band"><div class="wrap">
+ <h2>human-md.ai 不是“全是代码”，而是 1,244 张画加一套代码</h2>
+ <div class="cols">
+  <div>
+   <p>它是设计师 Briana (Mazzio) May 的宣言网站 HUMAN.md，一部跟着滚轮播放的电影：一个固定舞台、一条总时间线，滚动、自动播放（Watch）和跳章（Index）都在同一条时间线上走。</p>
+   <ul>
+    <li><b>画面</b>：1,244 张 webp 零件。走路是 5 张替换画，手臂有 6 个姿势，帽子 5 种，火车轮毂和轮辋分开转。这正是经典的剪纸加替换动画：画一次，代码让它动。</li>
+    <li><b>引擎</b>：自写的 WebGL2 2D 合成器（相机、绕支点旋转、遮罩、用模糊层做软阴影、径向光晕、锐利边缘）；Matter.js 让东西掉落、弹起、落定；Lenis 平滑滚动 1.7 秒。</li>
+    <li><b>数值</b>：全站只用 13 条具名曲线（7 条贝塞尔加 6 条阻尼弹簧，如 settle ζ0.9/ω9）；过渡多在 0.25–0.9 秒；呼吸缩放 1→1.035 用 4.6 秒；漂移 7 秒分 10 步、颗粒 0.9 秒分 6 步，故意一格一格，像定格动画；文字停留 0.8 秒加每个英文词 0.3 秒。</li>
+    <li><b>好看的原因</b>：一个小圆点母题贯穿全片；纯色的“房间”；文字被画面演出来（“bring to the table”变成桌布，“machines”变成一排木偶）；克制。</li>
+   </ul>
+  </div>
+  <div>
+   <div class="card">
+    <h3>能学什么，不能拿什么</h3>
+    <p style="margin:6px 0 0">学结构、数值和手法；它的代码、画稿、人物没有授权，一律不搬。公开反馈里画面受夸，但滚动卡顿、页面约 47MB，所以我们的主交付是逐帧渲染的 MP4，网页互动版只是副产品。</p>
+    <h3 style="margin-top:14px">你之前的拆解可以直接复用</h3>
+    <ul>
+     <li>11 月 23 日《HUMAN.md 动效拆解》：舞台、滚动轨、阅读版三入口，Watch 与 Index，物体触发的圆形遮罩转场，脚点对齐。</li>
+     <li>12 月 2 日 ycdjry.com v4：DESIGN.md、抓帧脚本，以及把每个时间点都放进一个文件的 film.js。</li>
+     <li>今天补上的：1,244 张零件、WebGL2 合成器、物理、具体数值。</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</div></section>
+
+<section id="assets" class="band"><div class="wrap">
+ <h2>引擎不是从零开始：你已经有六块地基</h2>
+ <div class="assets">
+  <div class="card"><h3>motion-lab</h3><p>导演 brief 模板；渲染契约：每帧是时间 t 的纯函数、随机带种子；渲染、看、修的质检循环。</p><div class="to">引擎的“宪法”和出片管线</div></div>
+  <div class="card"><h3>drawn-in-code（DrawKit）</h3><p>用代码模拟蜡笔、铅笔、圆珠笔的笔触引擎，能出一拍二的手绘短片。</p><div class="to">三条纸路之一：干介质纸片的画法</div></div>
+  <div class="card"><h3>motion-doctor</h3><p>量冻结镜头、硬停、缓动峰值、循环接缝和画面流向。</p><div class="to">自动质检的测量库</div></div>
+  <div class="card"><h3>human-warmth</h3><p>8 条“人味”规则：一个词贯穿、形状押韵、先冷后暖、强调色稀缺。</p><div class="to">审美验收清单</div></div>
+  <div class="card"><h3>montage-lab</h3><p>音乐节拍与段落、剪辑点、叠化、抖音竖屏安全区；响度与色彩标签检查，保存视频页。</p><div class="to">剪辑、声音与交付层</div></div>
+  <div class="card"><h3>ycdjry.com v4</h3><p>约 2,175 行的滚动电影：一条时钟（film.js），缓动令牌与闭式弹簧（util.js）；tools 里已装好 playwright-core，还有 Noto Serif SC 字体源。</p><div class="to">时间线原型和现成的出片工具</div></div>
+ </div>
+</div></section>
+
+<section id="tools" class="band"><div class="wrap">
+ <h2>工具地图：用什么，学什么，避开什么</h2>
+ <p class="lede">每条都由调研代理查过许可和维护状态；其中五个方向又经怀疑派逐条复核，红字是复核后的更正。“直接用”只给许可宽松、仍在维护、能被代码确定性驱动的。</p>
+ <div class="chips" id="areaChips" role="toolbar" aria-label="按方向筛选"></div>
+ <div class="chips" id="verdictChips" role="toolbar" aria-label="按判断筛选"></div>
+ <input class="search" id="q" type="search" placeholder="搜索名称、许可或说明" aria-label="搜索工具">
+ <div class="count" id="count"></div>
+ <div class="scroll"><table class="stack"><thead><tr><th>名称</th><th>判断</th><th>许可与价格</th><th>说明</th></tr></thead><tbody id="toolRows"></tbody></table></div>
+</div></section>
+
+<section id="decide" class="band"><div class="wrap">
+ <h2>只有你能拍板的事</h2>
+ <div class="dec" id="decisions"></div>
+</div></section>
+
+<section id="risks" class="band"><div class="wrap">
+ <h2>风险与对策</h2>
+ <div class="scroll"><table class="stack"><thead><tr><th>风险</th><th>对策</th></tr></thead><tbody id="riskRows"></tbody></table></div>
+</div></section>
+
+<section id="terms" class="band"><div class="wrap">
+ <h2>术语，用大白话说</h2>
+ <dl class="terms" id="glossary"></dl>
+</div></section>
+
+<section id="sources" class="band"><div class="wrap">
+ <h2>来源与方法</h2>
+ <p class="quote">“The prompt is where the creativity is.”</p>
+ <p class="small" style="margin-top:0">你记得的光头大胡子是 Rick Rubin（美国唱片制作人，不是电影导演），2026-09-21 在播客 The Diary of a CEO 约 1:34 处说的，Business Insider 次日报道。他用分镜作类比：创造力在让作品得以产生的想法里，不在画，也不在成片。</p>
+ <p>本页基于 2026-12-10 至 11 日的多代理调研：原定九个方向，每个方向由独立代理检索一手来源（官方文档、GitHub、论文、财报）。跑完了八个：制作流程、代码引擎、AI 研究、市场产品、角色绑定、特效与质感、动效词典、参考标杆。“专业软件”方向没有跑完，Toon Boom Harmony、Moho、Spine、Live2D、After Effects 等只在角色绑定和市场产品两个方向里覆盖到。怀疑派逐条核对许可、版本和数字，覆盖了其中五个方向（制作流程、市场产品、AI 研究、角色绑定、特效与质感），更正已并入上表；代码引擎、动效词典、参考标杆三个方向的复核没有跑完，原定的总审读和补漏轮也没有跑。之后四套方案独立设计、三位评委打分、合成一版，再由两位怀疑派挑错修订；可行性评委还在这台电脑上实测了 Chrome 渲染的确定性和速度。</p>
+ <p class="small" id="srcNote"></p>
+ <ul class="small" id="srcList"></ul>
+</div></section>
+
+<script>
+{
+const PLAN=__PLAN__;
+const PANEL=__PANEL__;
+const TOOLS=__TOOLS__;
+const FIRST=__FIRST__;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join("");
+
+const ST=[["script","剧本","h"],["board","分镜","h"],["animatic","动态分镜","s"],["design","设定与构图","h"],["keys","关键姿态","s"],["inbetween","中割","c"],["clean","清线","c"],["paint","上色","c"],["bg","背景","s"],["fx","特效","c"],["comp","撮影合成","c"],["lips","口型","c"],["edit","剪辑与声音","s"]];
+$("route").innerHTML=ST.map(([k,n,o])=>`<div class="st ${o}${FIRST.includes(k)?" f":""}"><span class="sn">${n}</span><i></i><b></b></div>`).join("");
+
+$("verdict").textContent=PLAN.verdict||"";
+$("positioning").textContent=PLAN.positioning||"";
+const fs=PLAN.first_slice||{};
+$("fsWhat").textContent=fs.what||"";
+$("fsDemo").textContent=fs.demo||"";
+$("fsAcc").innerHTML=li(fs.acceptance);
+$("fsNot").innerHTML=li(fs.not_in_scope);
+$("sessions").innerHTML=(PLAN.session_plan||[]).map(s=>`<div class="card"><div class="n">${esc(s.session)}</div><h3 style="margin-top:6px">${esc(s.goal)}</h3><ol>${li(s.steps)}</ol><div class="done"><b>完成标准：</b>${esc(s.done_when)}</div></div>`).join("");
+$("principles").innerHTML=li(PLAN.principles);
+$("roadmap").innerHTML=(PLAN.roadmap||[]).map(r=>`<tr><td class="x" data-l="阶段">${esc(r.phase)}</td><td data-l="时间">${esc(r.when)}</td><td data-l="目标">${esc(r.goal)}</td><td data-l="交付">${esc(r.deliverable)}</td></tr>`).join("");
+
+$("planes").innerHTML=(PLAN.architecture||[]).map((a,i)=>`<div class="pl" style="--i:${i}"><div><div class="ln">${esc(a.layer)}</div><div class="rl">${esc(a.role)}</div></div><div class="tc">${esc(a.tech)}</div><div class="rb"><b>复用：</b>${esc(a.reuse)}<br><b>新写：</b>${esc(a.build_new)}</div></div>`).join("");
+const ml=PLAN.motion_library||{};
+$("lib").innerHTML=`<p style="margin:0 0 8px">${esc(ml.seed)}</p><p style="margin:0 0 8px"><b>怎么找：</b>${esc(ml.retrieval)}</p><p style="margin:0 0 8px"><b>怎么排：</b>${esc(ml.ranking)}</p><p style="margin:0 0 8px"><b>怎么验：</b>${esc(ml.checks)}</p><div class="chips" style="margin:0">${(ml.fields||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div>`;
+$("charPlan").textContent=PLAN.character_plan||"";
+$("qa").innerHTML=li(PLAN.qa_plan);
+
+const DIMS=[["feasibility","可行性"],["quality_ceiling","质量上限"],["human_touch","人味"],["ai_native","AI 原生"],["differentiation","差异化"],["path_to_feature","通往长片"]];
+const LENS={feasibility:"可行性评委",quality:"质量评委",leverage:"杠杆评委"};
+const props=PANEL.proposals||[];
+const verds=PANEL.verdicts||[];
+const match=(p,name)=>{const n=String(name||"").trim();if(!n)return false;return n===p.key||n.includes(p.key)||n.includes(p.title)||n.includes(p.name)||String(p.name).includes(n)};
+$("opts").innerHTML=props.map((p,pi)=>{
+ const sc=verds.map(v=>(v.scores||[]).find(s=>match(p,s.proposal))||(v.scores||[])[pi]).filter(Boolean);
+ const wins=verds.filter(v=>match(p,v.winner)).map(v=>LENS[v.lens]||v.lens);
+ const rows=DIMS.map(([k,l])=>{const avg=sc.length?sc.reduce((a,s)=>a+(+s[k]||0),0)/sc.length:0;return `<div class="meter"><span>${l}</span><i><b style="width:${avg*10}%"></b></i><em>${avg.toFixed(1)}</em></div>`}).join("");
+ return `<div class="opt${wins.length?" win":""}"><span class="tag">${esc(p.title)}</span><h3>${esc(p.name)}</h3><div class="th">${esc(p.thesis)}</div>${rows}${wins.length?`<div class="wins">${esc(wins.join("、"))}选它</div>`:""}</div>`}).join("");
+$("changelog").innerHTML=li(PLAN.changelog);
+if((PLAN.changelog||[]).length)$("clWrap").hidden=false;
+$("panelNote").textContent=verds.length>=3?"条形是三位评委的平均分（满分 10）。":`条形是已打分评委的平均分（满分 10）；目前 ${verds.length} 位已交卷，其余评审完成后本页会更新。`;
+
+$("lev").innerHTML=(PLAN.leverage||[]).map(l=>`<tr><td data-l="环节">${esc(l.where)}</td><td class="x" data-l="倍数">${esc(l.multiplier)}</td><td data-l="为什么">${esc(l.why)}</td></tr>`).join("");
+$("decisions").innerHTML=(PLAN.decisions_for_jerry||[]).map(d=>`<div class="card"><h3>${esc(d.question)}</h3><ul>${li(d.options)}</ul><div class="rec"><b>建议：</b>${esc(d.recommendation)}</div></div>`).join("");
+$("riskRows").innerHTML=(PLAN.risks||[]).map(r=>`<tr><td data-l="风险">${esc(r.risk)}</td><td data-l="对策">${esc(r.mitigation)}</td></tr>`).join("");
+$("glossary").innerHTML=(PLAN.glossary||[]).map(g=>`<div><dt>${esc(g.term)}</dt><dd>${esc(g.plain)}</dd></div>`).join("");
+
+const VL={use:"直接用","learn-from":"学思路",watch:"观察",skip:"不用"};
+const areas=["全部",...new Set(TOOLS.map(t=>t.a))];
+let area="全部",verd="全部",q="";
+const vlist=["全部","use","learn-from","watch","skip"];
+const renderChips=()=>{
+ $("areaChips").innerHTML=areas.map(a=>`<button class="chip" data-a="${esc(a)}" aria-pressed="${a===area}">${esc(a)}</button>`).join("");
+ $("verdictChips").innerHTML=vlist.map(v=>`<button class="chip" data-v="${esc(v)}" aria-pressed="${v===verd}">${esc(v==="全部"?"全部判断":VL[v])}</button>`).join("");
+};
+const renderTools=()=>{
+ const rows=TOOLS.filter(t=>(area==="全部"||t.a===area)&&(verd==="全部"||t.v===verd)&&(!q||(t.n+" "+t.lic+" "+t.note+" "+t.c+" "+t.fix).toLowerCase().includes(q)));
+ $("count").textContent=`${rows.length} 条`;
+ $("toolRows").innerHTML=rows.map(t=>`<tr><td data-l="名称"><span class="tn">${/^https?:/.test(t.u)?`<a href="${esc(t.u)}" target="_blank" rel="noopener">${esc(t.n)}</a>`:esc(t.n)}</span><span class="tc2">${esc(t.a)} · ${esc(t.c)}</span></td><td data-l="判断"><span class="tag ${t.v==="use"?"use":""}">${esc(VL[t.v]||t.v)}</span></td><td data-l="许可">${esc(t.lic)}</td><td data-l="说明">${esc(t.note)}${t.fix?`<span class="fix">更正：${esc(t.fix)}</span>`:""}</td></tr>`).join("");
+};
+$("areaChips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;area=b.dataset.a;renderChips();renderTools()});
+$("verdictChips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;verd=b.dataset.v;renderChips();renderTools()});
+$("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();renderTools()});
+renderChips();renderTools();
+
+const links=TOOLS.filter(t=>/^https?:/.test(t.u)&&t.v==="use").slice(0,40);
+$("srcNote").textContent=`工具表共 ${TOOLS.length} 条，带链接；下面列出判断为“直接用”的一手链接。`;
+$("srcList").innerHTML=links.map(t=>`<li><a href="${esc(t.u)}" target="_blank" rel="noopener">${esc(t.n)}</a></li>`).join("");
+}
+</script>
+</body>
+</html>
