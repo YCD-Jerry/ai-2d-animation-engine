@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>白雪公主 · 镜头 02 · 魔镜</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="paper.js"></script>
+<script>
+// Shot 02 "The mirror": the new queen leans toward her mirror; the glass stirs, the mist clears,
+// and Snow White's silhouette looks back. The queen recoils. No text on screen.
+const Q = new URLSearchParams(location.search);
+const LOOK = Q.get("look") === "grey" ? "grey" : "paper", ON = Number(Q.get("on") || 2);
+window.DUR = 16;
+const { clamp, seg, sineIO, expoOut, quintIO, spring, rng, poly, fill, trace, sheet, camera, finish, hold } = Paper;
+const ctx = Paper.init(document.getElementById("c"), LOOK);
+
+const P = LOOK === "grey" ? { wallIn: "#9A9A9A", wallOut: "#555555", ink: "#050505", glassA: "#D8D8D8", glassB: "#A8A8A8", girl: "#3A3A3A", rim: "#050505" }
+  : { wallIn: "#8E99A2", wallOut: "#3E464E", ink: "#08090B", glassA: "#E4E8EA", glassB: "#A9B3BA", girl: "#38414A", rim: "#4A535C" };
+
+const CUE = { fadeIn: [0, 2.2], lean: [2.4, 5.2], rings: [5.4, 6.0, 6.6], mist: [7.4, 10.0], recoil: 11.0, push: [1.0, 10.5], fadeOut: [15.0, 16.0] };
+const MIR = { cx: 1250, cy: 500, rx: 210, ry: 300 };
+
+const G = {};
+function ellipsePts(cx, cy, rx, ry, n = 96, wob = null) {
+  const out = [];
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, k = wob ? wob(a) : 0; out.push(["L", cx + (rx + k) * Math.cos(a), cy + (ry + k) * Math.sin(a)]); }
+  out[0][0] = "M"; return out;
+}
+function build() {
+  // mirror: scalloped ebony frame with a finial on top
+  G.frameOuter = poly(ellipsePts(MIR.cx, MIR.cy, MIR.rx + 70, MIR.ry + 70, 144, a => 14 * Math.abs(Math.sin(a * 9))), 31, 8);
+  G.glass = poly(ellipsePts(MIR.cx, MIR.cy, MIR.rx, MIR.ry, 120), 32, 8);
+  G.finial = poly([["M", MIR.cx - 70, MIR.cy - MIR.ry - 60], ["Q", MIR.cx - 40, MIR.cy - MIR.ry - 120, MIR.cx, MIR.cy - MIR.ry - 170],
+    ["Q", MIR.cx + 40, MIR.cy - MIR.ry - 120, MIR.cx + 70, MIR.cy - MIR.ry - 60]], 33, 6);
+  // the queen in profile, facing right; nose tip at (0,0). Slender neck, hair in a low knot.
+  G.queen = poly([
+    ["M", -30, -100], ["Q", -18, -70, -14, -52], ["L", -10, -36], ["Q", 2, -18, 8, -2], ["L", -7, 5],
+    ["Q", -2, 12, -4, 18], ["L", -11, 25], ["Q", -3, 29, -6, 33], ["Q", -6, 46, -12, 52], ["Q", -18, 60, -30, 63],
+    ["Q", -38, 80, -38, 130], ["Q", -34, 160, -24, 190], ["Q", 4, 280, -10, 380], ["L", -20, 540],
+    ["L", -300, 540], ["Q", -262, 300, -170, 232], ["Q", -118, 196, -104, 140], ["Q", -100, 110, -106, 92],
+    ["Q", -136, 60, -140, 10], ["Q", -146, -50, -128, -80], ["Q", -96, -114, -56, -110],
+    ["Q", -40, -108, -30, -100]], 41, 6);
+  // standing fan collar behind the neck
+  G.collar = poly([["M", -64, 168], ["Q", -150, 140, -222, 46], ["Q", -232, 6, -196, -20], ["Q", -176, 60, -112, 112]], 42, 6);
+  // crown seated on the head: five points
+  const crown = [["M", -126, -78]];
+  [[-132, -128], [-110, -96], [-98, -146], [-84, -104], [-70, -152], [-56, -108], [-44, -140], [-34, -100]].forEach(p => crown.push(["L", p[0], p[1]]));
+  crown.push(["L", -36, -90], ["Q", -80, -100, -126, -78]);
+  G.crown = poly(crown, 43, 5);
+  // Snow White in the glass: a girl's profile with long hair and a bow (drawn facing right, mirrored)
+  G.girl = poly([
+    ["M", -20, -64], ["Q", -12, -46, -10, -32], ["L", -8, -22], ["Q", -1, -13, 1, -6], ["Q", -2, -1, -6, 1],
+    ["Q", -2, 6, -3, 10], ["L", -7, 13], ["Q", -2, 16, -3, 19], ["Q", -4, 26, -9, 29], ["Q", -15, 35, -22, 36],
+    ["Q", -26, 50, -24, 62], ["Q", -18, 84, -6, 104], ["L", 0, 200], ["L", -190, 200], ["Q", -176, 130, -124, 108],
+    ["Q", -104, 96, -96, 84], ["Q", -120, 60, -116, 20], ["Q", -112, -30, -92, -56], ["Q", -60, -86, -20, -64]], 44, 5);
+  G.bow = poly([["M", -70, -74], ["L", -96, -100], ["L", -100, -66], ["L", -70, -74], ["L", -50, -104], ["L", -38, -76], ["L", -70, -74]], 45, 4);
+}
+
+function queenPose(t) {
+  const lean = sineIO(seg(t, ...CUE.lean)), rc = spring(t - CUE.recoil, 0.6, 2.4);
+  return { x: 830 + 50 * lean - 80 * rc, y: 470 + 8 * lean - 6 * rc, rot: 0.05 * lean - 0.07 * rc };
+}
+
+function renderAt(t) {
+  t = clamp(hold(t, ON), 0, window.DUR);
+  const { S } = Paper;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = "none";
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, S.W, S.H);
+  camera(1 + 0.06 * sineIO(seg(t, ...CUE.push)), [1060, 480]);
+  // wall: pale lit paper behind the figures so the silhouettes read
+  const wall = ctx.createRadialGradient(1080, 470, 80, 1000, 520, 1150);
+  wall.addColorStop(0, P.wallIn); wall.addColorStop(1, P.wallOut);
+  ctx.fillStyle = wall; ctx.fillRect(-200, -200, 2320, 1480);
+  // mirror
+  sheet([G.frameOuter, G.finial], P.ink, { depth: 6 });
+  ctx.save(); trace(G.glass); ctx.clip();
+  const gl = ctx.createLinearGradient(MIR.cx - MIR.rx, MIR.cy - MIR.ry, MIR.cx + MIR.rx, MIR.cy + MIR.ry);
+  gl.addColorStop(0, P.glassA); gl.addColorStop(1, P.glassB); ctx.fillStyle = gl; ctx.fillRect(MIR.cx - 260, MIR.cy - 360, 520, 720);
+  // the girl, behind the mist
+  const mist = 1 - expoOut(seg(t, ...CUE.mist));
+  if (t > CUE.mist[0]) {
+    ctx.save(); ctx.translate(MIR.cx + 30, MIR.cy - 10); ctx.scale(-1.15, 1.15);
+    ctx.globalAlpha = 0.9 * (1 - mist); fill(G.girl, P.girl); fill(G.bow, P.girl); ctx.restore(); ctx.globalAlpha = 1;
+    const fade = ctx.createLinearGradient(0, MIR.cy + 90, 0, MIR.cy + MIR.ry);   // the bust dissolves into the glass
+    fade.addColorStop(0, "rgba(169,179,186,0)"); fade.addColorStop(1, P.glassB); ctx.fillStyle = fade;
+    ctx.fillRect(MIR.cx - 260, MIR.cy + 90, 520, MIR.ry);
+  }
+  // stirring rings, then the mist
+  CUE.rings.forEach(t0 => {
+    const u = seg(t, t0, t0 + 2.2); if (u <= 0 || u >= 1) return;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.5 * (1 - u)).toFixed(3)})`; ctx.lineWidth = 6 * (1 - u) + 1;
+    ctx.beginPath(); ctx.ellipse(MIR.cx, MIR.cy, MIR.rx * 1.1 * expoOut(u), MIR.ry * 1.1 * expoOut(u), 0, 0, 7); ctx.stroke();
+  });
+  if (t > CUE.rings[0]) {
+    const a = Math.min(sineIO(seg(t, CUE.rings[0], CUE.rings[0] + 1.5)), mist);
+    const m = ctx.createRadialGradient(MIR.cx, MIR.cy, 20, MIR.cx, MIR.cy, MIR.ry);
+    m.addColorStop(0, `rgba(240,243,244,${(0.95 * a).toFixed(3)})`); m.addColorStop(1, `rgba(200,207,212,${(0.6 * a).toFixed(3)})`);
+    ctx.fillStyle = m; ctx.fillRect(MIR.cx - 260, MIR.cy - 360, 520, 720);
+  }
+  ctx.restore();
+  // inner rim of the frame: paper thickness lit by the glass
+  if (LOOK === "paper") { ctx.save(); trace(G.glass); ctx.strokeStyle = P.rim; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore(); }
+  // the queen
+  const q = queenPose(t);
+  ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.scale(1.5, 1.5);
+  sheet([G.collar, G.queen, G.crown], P.ink, { depth: 5, rim: [1.2, -0.8], rimColor: P.rim });
+  ctx.restore();
+  finish(1 - expoOut(seg(t, ...CUE.fadeIn)) + seg(t, ...CUE.fadeOut));
+}
+window.renderAt = renderAt; window.CUE = CUE;
+window.__ready = false;
+build(); renderAt(Number(Q.get("t") || 0)); window.__ready = true;
+if (!Q.has("t")) { const t0 = performance.now(); const loop = now => { renderAt(((now - t0) / 1000) % window.DUR); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+</script>
+</body>
+</html>

@@ -1,3 +1,4 @@
 out/stills/
+out/s2/
 out/*.png
-out/page/*.mp4
+out/page*/*.mp4

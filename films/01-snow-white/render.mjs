@@ -27,7 +27,7 @@ await page.route("http://film.local/**", route => {
 });
 await page.goto(`http://film.local/${shot}?t=0&look=${look}&on=${ON}`, { waitUntil: "load" });
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
-const DUR = await page.evaluate(() => 22);
+const DUR = await page.evaluate(() => window.DUR || 22);
 const N = Math.round(DUR * FPS);
 const frames = frameList === "all" ? [...Array(N).keys()] : frameList.split(",").map(Number);
 
